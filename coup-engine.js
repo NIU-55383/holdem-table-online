@@ -20,7 +20,12 @@ function random(g) {
   return ((n ^ n >>> 14) >>> 0) / 4294967296;
 }
 function shuffle(g, values) { for (let i = values.length - 1; i > 0; i--) { const j = Math.floor(random(g) * (i + 1)); [values[i], values[j]] = [values[j], values[i]]; } return values; }
-function log(g, text, en) { g.log.push({ id: g.logSequence++, text, en }); if (g.log.length > 120) g.log.shift(); }
+function log(g, text, en, event) {
+  // Structured evidence contains only information already public in this log.
+  // A proof replaces the shown card; an exchange also invalidates old claims.
+  g.log.push({ id: g.logSequence++, text, en, ...(event ? { event: { ...event, turn: g.turn } } : {}) });
+  if (g.log.length > 120) g.log.shift();
+}
 function name(g, i) { return g.players[i].name; }
 function phase(g, next, choice = {}) { g.phase = next; g.choice = choice; }
 function createGame(names, options = {}) {
@@ -106,15 +111,15 @@ function challenge(g, challenger) {
   const counter = g.phase === "blockChallenge", p = g.pending;
   const claimant = counter ? p.block.playerId : p.actorId, role = counter ? p.block.role : ACTIONS[p.action].role;
   const person = g.players[claimant], proof = person.cards.find(c => !c.revealed && c.role === role);
-  log(g, `${name(g, challenger)} 质疑 ${person.name} 的${ZH[role]}声明。`, `${name(g, challenger)} challenges ${person.name}'s ${role} claim.`);
+  log(g, `${name(g, challenger)} 质疑 ${person.name} 的${ZH[role]}声明。`, `${name(g, challenger)} challenges ${person.name}'s ${role} claim.`, { type: "challenge", actor: challenger, target: claimant, action: p.action, role, claimType: counter ? "block" : "action" });
   if (proof) {
     const index = person.cards.indexOf(proof);
     g.deck.push(proof); shuffle(g, g.deck); person.cards[index] = g.deck.pop();
-    log(g, `${person.name} 展示${ZH[role]}，洗回牌堆并抽取替代牌。`, `${person.name} proves ${role}, shuffles it into the deck and draws a replacement.`);
+    log(g, `${person.name} 展示${ZH[role]}，洗回牌堆并抽取替代牌。`, `${person.name} proves ${role}, shuffles it into the deck and draws a replacement.`, { type: "proof", actor: claimant, target: challenger, action: p.action, role, claimType: counter ? "block" : "action" });
     lose(g, challenger, `质疑失败：${person.name} 确实持有${ZH[role]}。`, `Challenge failed: ${person.name} proved ${role}.`, counter ? "finish" : "afterClaim");
   } else {
     if (!counter && p.costPaid) { person.coins += p.costPaid; p.costPaid = 0; }
-    log(g, `${person.name} 无法展示${ZH[role]}，声明被揭穿。`, `${person.name} cannot show ${role}; the bluff is exposed.`);
+    log(g, `${person.name} 无法展示${ZH[role]}，声明被揭穿。`, `${person.name} cannot show ${role}; the bluff is exposed.`, { type: "bluff", actor: claimant, target: challenger, action: p.action, role, claimType: counter ? "block" : "action" });
     lose(g, claimant, `${name(g, challenger)} 揭穿了你的${ZH[role]}声明。`, `${name(g, challenger)} exposed your ${role} claim.`, counter ? "resolve" : "finish");
   }
 }
@@ -131,7 +136,7 @@ function apply(g, actorId, action) {
     else fail(action.targetId === undefined, "此行动不需要目标 / This action has no target");
     actor.coins -= spec.cost || 0;
     g.pending = { action: action.action, actorId, targetId: spec.target ? action.targetId : null, costPaid: spec.cost || 0, block: null };
-    log(g, `${actor.name} 宣布${ZH[action.action]}${spec.target ? ` → ${name(g, action.targetId)}` : ""}。`, `${actor.name} declares ${action.action}${spec.target ? ` against ${name(g, action.targetId)}` : ""}.`);
+    log(g, `${actor.name} 宣布${ZH[action.action]}${spec.target ? ` → ${name(g, action.targetId)}` : ""}。`, `${actor.name} declares ${action.action}${spec.target ? ` against ${name(g, action.targetId)}` : ""}.`, { type: "claim", actor: actorId, action: action.action, ...(spec.role ? { role: spec.role } : {}), ...(spec.target ? { target: action.targetId } : {}) });
     if (spec.role) respondPhase(g, "actionChallenge", living(g).filter(i => i !== actorId));
     else if (spec.blocks) afterClaim(g); else resolve(g);
   } else if (g.phase === "lose") {
@@ -139,7 +144,7 @@ function apply(g, actorId, action) {
     const card = actor.cards.find(c => c.id === action.cardId && !c.revealed);
     fail(card, "请选择自己的未公开角色牌 / Choose your own hidden influence");
     const next = g.choice.next; card.revealed = true;
-    log(g, `${actor.name} 公开${ZH[card.role]}，失去一点影响力。`, `${actor.name} reveals ${card.role} and loses one influence.`);
+    log(g, `${actor.name} 公开${ZH[card.role]}，失去一点影响力。`, `${actor.name} reveals ${card.role} and loses one influence.`, { type: "loss", actor: actorId, role: card.role });
     actor.eliminated = activeCards(actor).length === 0;
     if (actor.eliminated) {
       if (g.pending?.action === "steal" && g.pending.targetId === actorId && next !== "finish") g.pending.deadTargetCoins = actor.coins;
@@ -152,13 +157,13 @@ function apply(g, actorId, action) {
     fail(action.cardIds.length === c.keepCount && new Set(action.cardIds).size === c.keepCount && action.cardIds.every(id => c.choices.some(card => card.id === id)), "请选择指定数量的不同角色牌 / Choose the required number of distinct cards");
     actor.cards = [...actor.cards.filter(card => card.revealed), ...c.choices.filter(card => action.cardIds.includes(card.id))];
     g.deck.push(...c.choices.filter(card => !action.cardIds.includes(card.id))); shuffle(g, g.deck);
-    log(g, `${actor.name} 完成了交换。`, `${actor.name} completes the exchange.`); finishTurn(g);
+    log(g, `${actor.name} 完成了交换。`, `${actor.name} completes the exchange.`, { type: "exchange", actor: actorId }); finishTurn(g);
   } else if (g.phase === "block") {
     fail(action.type === "pass" || action.type === "block");
     if (action.type === "block") {
       fail(g.choice.roles.includes(action.role), "这个角色不能反制此行动 / This role cannot block that action");
       g.pending.block = { playerId: actorId, role: action.role };
-      log(g, `${actor.name} 声明${ZH[action.role]}反制。`, `${actor.name} claims ${action.role} to block.`);
+      log(g, `${actor.name} 声明${ZH[action.role]}反制。`, `${actor.name} claims ${action.role} to block.`, { type: "block", actor: actorId, target: g.pending.actorId, action: g.pending.action, role: action.role });
       respondPhase(g, "blockChallenge", living(g).filter(i => i !== actorId));
     } else { g.choice.responded.push(actorId); if (!requiredActors(g).length) resolve(g); }
   } else {
@@ -204,38 +209,9 @@ function publicGame(g, you) {
 }
 function chooseBotAction(game, actorId, rng = Math.random) {
   if (!requiredActors(game).includes(actorId)) return null;
-  const g = publicGame(game, actorId), me = g.players[actorId], hand = activeCards(me), has = role => hand.some(c => c.role === role);
-  const roll = () => { const n = Number(rng()); return Number.isFinite(n) ? Math.max(0, Math.min(.999999, n)) : .5; };
-  const visibleCount = role => g.players.flatMap(p => p.cards).filter(c => c.role === role).length;
-  const value = c => ({ Duke: me.coins < 7 ? 5 : 3, Assassin: me.coins >= 3 ? 4 : 2, Captain: 3.5, Ambassador: 1, Contessa: 3 })[c.role];
-  if (g.phase === "lose") return { type: "lose", cardId: hand.slice().sort((a, b) => value(a) - value(b))[0].id };
-  if (g.phase === "exchange") {
-    const pool = g.choice.choices.slice(), kept = [];
-    while (kept.length < g.choice.keepCount) { pool.sort((a, b) => (value(b) - (kept.some(c => c.role === b.role) ? 3 : 0)) - (value(a) - (kept.some(c => c.role === a.role) ? 3 : 0))); kept.push(pool.shift()); }
-    return { type: "exchange", cardIds: kept.map(c => c.id) };
-  }
-  if (g.phase === "block") {
-    const truthful = g.choice.roles.find(has);
-    if (truthful) return { type: "block", role: truthful };
-    const chance = g.pending.action === "assassinate" && hand.length === 1 ? .8 : .1;
-    return roll() < chance ? { type: "block", role: g.choice.roles[0] } : { type: "pass" };
-  }
-  if (g.phase === "actionChallenge" || g.phase === "blockChallenge") {
-    const role = g.phase === "blockChallenge" ? g.pending.block.role : ACTIONS[g.pending.action].role;
-    const lethal = g.pending.action === "assassinate" && g.pending.targetId === actorId && hand.length === 1 && !has("Contessa");
-    return { type: visibleCount(role) >= 3 || roll() < (lethal ? .35 : .065) ? "challenge" : "pass" };
-  }
-  const opponents = g.players.filter(p => !p.eliminated && p.id !== actorId);
-  const target = opponents.slice().sort((a, b) => activeCards(b).length * 4 + b.coins - activeCards(a).length * 4 - a.coins)[0];
-  if (me.coins >= 7) return { type: "action", action: "coup", targetId: target.id };
-  if (me.coins >= 3 && has("Assassin") && roll() < .8) return { type: "action", action: "assassinate", targetId: target.id };
-  if (has("Duke") || roll() < .23) return { type: "action", action: "tax" };
-  const rich = opponents.slice().sort((a, b) => b.coins - a.coins)[0];
-  if (has("Captain") && rich.coins >= 2) return { type: "action", action: "steal", targetId: rich.id };
-  if (has("Ambassador") && roll() < .08) return { type: "action", action: "exchange" };
-  return { type: "action", action: roll() < .5 ? "aid" : "income" };
+  // The bot sees exactly this seat's public wire view, never the server deck or other hands.
+  return require("./coup-bot").choose(publicGame(game, actorId), actorId, rng);
 }
-
 function validateRestore(g) {
   const err = "政变存档无效 / Invalid Coup save";
   const ok = condition => fail(condition, err);
@@ -262,8 +238,33 @@ function validateRestore(g) {
   ok(g.phase === "over" ? g.endReason === "hostEnded" ? playing.length >= 2 && g.winner === null : playing.length === 1 && g.winner === playing[0] : playing.length >= 2 && g.winner === null);
   if (g.phase !== "over") ok(alive(g, g.current));
   ok(Array.isArray(g.log) && g.log.length <= 120 && int(g.logSequence, 0, 100000000));
-  let previous = -1;
-  for (const item of g.log) { ok(keys(item, ["id", "text", "en"]) && int(item.id, 0, g.logSequence - 1) && item.id > previous && typeof item.text === "string" && item.text.length <= 500 && typeof item.en === "string" && item.en.length <= 500); previous = item.id; }
+  const eventTypes = ["claim", "block", "challenge", "proof", "bluff", "loss", "exchange"];
+  let previous = -1, previousEventTurn = 0;
+  for (const item of g.log) {
+    ok(keys(item, ["id", "text", "en", "event"], ["id", "text", "en"]) && int(item.id, 0, g.logSequence - 1) && item.id > previous && typeof item.text === "string" && item.text.length <= 500 && typeof item.en === "string" && item.en.length <= 500);
+    previous = item.id;
+    if (!Object.hasOwn(item, "event")) continue; // Version 1 saves may have text-only logs.
+    const e = item.event, base = ["type", "turn", "actor"];
+    ok(plain(e) && eventTypes.includes(e.type) && int(e.turn, 1, g.turn) && e.turn >= previousEventTurn && int(e.actor, 0, g.players.length - 1));
+    previousEventTurn = e.turn;
+    if (e.type === "exchange") { ok(keys(e, base)); continue; }
+    if (e.type === "loss") { ok(keys(e, [...base, "role"]) && ROLES.includes(e.role)); continue; }
+    ok(typeof e.action === "string" && Object.hasOwn(ACTIONS, e.action));
+    const spec = ACTIONS[e.action];
+    if (e.type === "claim") {
+      ok(keys(e, [...base, "action", ...(spec.role ? ["role"] : []), ...(spec.target ? ["target"] : [])]));
+      if (spec.role) ok(e.role === spec.role);
+      if (spec.target) ok(int(e.target, 0, g.players.length - 1) && e.target !== e.actor);
+    } else {
+      ok(keys(e, [...base, "action", "role", "target", ...(e.type === "block" ? [] : ["claimType"])]));
+      ok(int(e.target, 0, g.players.length - 1) && e.target !== e.actor && ROLES.includes(e.role));
+      if (e.type === "block") ok(Boolean(spec.blocks?.includes(e.role)));
+      else {
+        ok(e.claimType === "action" || e.claimType === "block");
+        ok(e.claimType === "action" ? e.role === spec.role : Boolean(spec.blocks?.includes(e.role)));
+      }
+    }
+  }
   if (["turn", "over"].includes(g.phase)) ok(g.pending === null && keys(g.choice, []));
   else {
     const p = g.pending;

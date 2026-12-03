@@ -6,7 +6,9 @@
 
 ## 上传步骤
 
-政变（Coup）新增入口：同步部署 `coup.html`、`coup.js`、`coup.css`、`coup-art.svg`、`coup-engine.js`、`coup-server.js`，以及首页、`club.css`、`server.js`、共享规则、存档和 `package.json` 的修改。支持 2–6 人、机器人、角色声明/质疑/反制、私密换牌、房主结束/重开确认、统一头像互动和文件存档。保存保留牌、金币和当前步骤，不保留聊天、对局记录或旧玩家身份；导入后重新认领，房主确认继续。运行 `npm run test:coup`、`npm run test:coup-ui`、`npm run test:archives`、`npm run test:archives-ui`、`npm run test:rules`、`npm run test:rules-ui`；部署重启前先保存现有对局。原界面参考和核查范围见 `COUP-REVIEW.md`。
+政变机器人升级：同步部署 `coup-engine.js` 和新增的 `coup-bot.js`、`coup-bot-responses.js`，更新 `package.json`。机器人依据自己的手牌、公开弃牌与声明历史，比较质疑、反制、诈唬、攻击对象和换牌的预期收益，根据已结束的公开质疑窗口学习对手反应；不读取对手暗牌或牌堆。公开证明换牌、交换之后重新判断身份。运行 `npm run test:coup` 和 `npm run benchmark:coup`；后者轮换座位对比旧机器人，不能代表对人类的胜率。存档继续兼容，导入时照常清除旧身份和历史。服务端重启后生效，重启前先保存现有对局。
+
+政变（Coup）新增入口：同步部署 `coup.html`、`coup.js`、`coup.css`、`coup-art.svg`、`coup-engine.js`、`coup-bot.js`、`coup-bot-responses.js`、`coup-server.js`，以及首页、`club.css`、`server.js`、共享规则、存档和 `package.json` 的修改。支持 2–6 人、机器人、角色声明/质疑/反制、私密换牌、房主结束/重开确认、统一头像互动和文件存档。保存保留牌、金币和当前步骤，不保留聊天、对局记录或旧玩家身份；导入后重新认领，房主确认继续。运行 `npm run test:coup`、`npm run test:coup-ui`、`npm run test:archives`、`npm run test:archives-ui`、`npm run test:rules`、`npm run test:rules-ui`；部署重启前先保存现有对局。原界面参考和核查范围见 `COUP-REVIEW.md`。
 
 卡坦岛机器人交易估价：同步部署 `catan-engine.js`、`catan-bot-trade-test.js` 和 `package.json`。报价同时评估多种建造/升级目标、自有产能、全场公开产能、银行库存与手牌余量；商品有需求时优先估值，满级与囤积时降值，保留临近胜利、防守缺粮和银行/港口更优兑换的拒绝判断。金矿产能仅计普通资源，回合外机器人不借用当前玩家的起重机减费。运行 `npm run test:catan-trades` 及 `node --test catan-test.js catan-cities-test.js catan-combined-test.js seafarers-test.js catan-scenario-engine-test.js`。这是服务端逻辑更新，部署后生效；重启前保存现有对局。
 

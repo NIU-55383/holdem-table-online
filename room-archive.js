@@ -10,7 +10,7 @@ const pick = (value, keys) => Object.fromEntries(keys.filter(k => value[k] !== u
 const integer = (v, low, high) => Number.isSafeInteger(v) && v >= low && v <= high;
 const CONFIG = {
   catan: ["mapId", "layout", "thieves", "maxPlayers", "skins"], bridge: ["boards", "scores", "biddingHints"],
-  gomoku: ["difficulty"], xiangqi: ["difficulty"], truth: ["level", "mode", "rounds", "maxPlayers", "selection", "skipLimit"],
+  gomoku: ["difficulty"], gomoku3: ["difficulty"], xiangqi: ["difficulty"], truth: ["level", "mode", "rounds", "maxPlayers", "selection", "skipLimit"],
   million: ["capacity", "settings", "edition"], coup: ["capacity"], poker: ["maxPlayers", "startingStack", "blindInterval", "practiceMode"]
 };
 const POKER = ["status", "handNumber", "dealer", "smallBlind", "bigBlind", "blindLevel", "smallBlindAmount", "bigBlindAmount", "street", "board", "burned", "deck", "pot", "currentBet", "minRaise", "raiseCount", "lastAggressor", "actor", "message", "log", "winners", "wasShowdown", "autoNext"];
@@ -219,8 +219,8 @@ function encode(kind, room) {
     progress = pick(room, POKER);
     progress.players = seats.map(p => pick(p, POKER_SEAT));
     progress.acted = [...room.acted].map(id => seats.findIndex(p => p.clientId === id)).filter(i => i >= 0);
-  } else if (["gomoku", "xiangqi"].includes(kind)) {
-    progress = pick(room.game, ["moves", "phase", "winner", "reason", "revision"]);
+  } else if (["gomoku", "gomoku3", "xiangqi"].includes(kind)) {
+    progress = pick(room.game, ["moves", "phase", "winner", "reason", "revision", ...(kind === "gomoku3" ? ["resigned"] : [])]);
   } else {
     progress = copy(room.game);
     if (kind === "million") anonymizeMillion(progress);
@@ -247,6 +247,32 @@ function encode(kind, room) {
 
 function validateProgress(kind, g, count, config) {
   fail(g && typeof g === "object" && !Array.isArray(g));
+  if (kind === "gomoku3") {
+    fail(["easy", "normal", "hard"].includes(config.difficulty));
+    fail(Object.keys(g).every(k => ["moves", "phase", "winner", "reason", "revision", "resigned"].includes(k)));
+    fail(Array.isArray(g.moves) && g.moves.length <= 228);
+    fail(["playing", "over"].includes(g.phase) && integer(g.winner, -1, 2));
+    const E = require("./duel-engine"), restored = E.createGame(kind);
+    for (const move of g.moves) {
+      fail(move && typeof move === "object" && !Array.isArray(move) && integer(move.side, 0, 2));
+      fail(move.text === undefined || typeof move.text === "string" && move.text.length <= 200);
+      if (move.type === "resign") {
+        fail(Object.keys(move).every(k => ["type", "side", "text"].includes(k)));
+        E.resign(restored, move.side);
+      } else {
+        fail(Object.keys(move).every(k => ["to", "side", "text"].includes(k)) && integer(move.to, 0, 224));
+        E.move(restored, move.side, move);
+      }
+    }
+    if (restored.phase === "playing" && g.phase === "over") {
+      fail(g.winner === -1 && g.reason === "一致同意和棋 / Draw by unanimous agreement");
+      restored.phase = "over"; restored.reason = g.reason; restored.revision++;
+    }
+    fail(g.phase === restored.phase && g.winner === restored.winner && g.reason === restored.reason);
+    if (g.resigned !== undefined) fail(Array.isArray(g.resigned) && JSON.stringify(g.resigned) === JSON.stringify(restored.resigned));
+    fail(integer(g.revision, restored.revision, 10000000)); restored.revision = g.revision;
+    return restored;
+  }
   if (["gomoku", "xiangqi"].includes(kind)) {
     fail(["easy", "normal", "hard"].includes(config.difficulty));
     fail(Array.isArray(g.moves) && g.moves.length <= (kind === "gomoku" ? 225 : 1000));
@@ -361,15 +387,16 @@ function decode(input, allowed) {
   checkTree(input);
   fail(input?.format === FORMAT && input.version === 1 && allowed.includes(input.game));
   const a = copy(input), kind = a.game, count = a.positions?.length;
-  const bounds = { catan: [3, 6], bridge: [4, 4], gomoku: [2, 2], xiangqi: [2, 2], truth: [2, 12], million: [3, 9], coup: [2, 6], poker: [2, 8] }[kind];
+  const bounds = { catan: [3, 6], bridge: [4, 4], gomoku: [2, 2], gomoku3: [3, 3], xiangqi: [2, 2], truth: [2, 12], million: [3, 9], coup: [2, 6], poker: [2, 8] }[kind];
   fail(Array.isArray(a.positions) && integer(count, ...bounds) && new Set(a.positions).size === count && a.positions.every(p => integer(p, 0, 11)));
+  if (kind === "gomoku3") fail(a.positions.every((p, i) => p === i));
   fail(a.config && typeof a.config === "object" && !Array.isArray(a.config));
   const config = pick(a.config, CONFIG[kind]);
   const progress = validateProgress(kind, a.progress, count, config);
   if (["million", "coup"].includes(kind)) fail(a.positions.every(p => p < config.capacity));
   const seats = a.positions.map((position, i) => ({ token: crypto.randomUUID(), name: `座位 ${i + 1} / Seat ${i + 1}`, position, avatar: null, bot: false, auto: false, vacant: true, ready: false, ws: null }));
   const room = { ...config, host: "", seats, game: progress, chat: [], pending: null, seatSwap: null, job: null, timer: null, timerKey: null, updated: Date.now(), archiveRestoring: true };
-  if (["gomoku", "xiangqi"].includes(kind)) room.kind = kind;
+  if (["gomoku", "gomoku3", "xiangqi"].includes(kind)) room.kind = kind;
   if (kind === "million") { room.generation = crypto.randomUUID(); room.negotiationUntil = Date.now() + 5000; }
   if (kind === "poker") {
     Object.assign(room, pick(progress, POKER), { game: undefined, hostId: "", originalHostId: "", botSerial: 0, nextHandAt: 0, playerReads: {}, botTimer: null, autoNextTimer: null });
@@ -385,7 +412,7 @@ function createRoomArchive(options) {
   const membership = s => poker ? s.roomCode : s.room, bind = (s, code) => { if (poker) s.roomCode = code; else s.room = code; };
   const peer = p => poker ? p.socket : p.ws, host = r => poker ? r.hostId : r.host;
   const waiting = new Map(), leases = new Map();
-  const allowed = options.kind === "duel" ? ["gomoku", "xiangqi"] : [options.kind];
+  const allowed = options.kind === "duel" ? ["gomoku", "gomoku3", "xiangqi"] : [options.kind];
   const member = (r, s, connection) => seats(r).find(p => !p.vacant && id(p) === id(s) && peer(p) === connection);
   const started = r => poker ? r.status !== "lobby" : Boolean(r.game);
   const kindOf = r => options.kind === "duel" ? r.kind : options.kind;
@@ -424,7 +451,7 @@ function createRoomArchive(options) {
       const { kind, room: r } = decode(data.archive, allowed);
       // Exercise the engine's private/public view before registering untrusted state.
       options.validate(r);
-      const prefix = { catan: "C", bridge: "B", gomoku: "G", xiangqi: "X", truth: "T", million: "M", coup: "Q", poker: "P" }[kind];
+      const prefix = { catan: "C", bridge: "B", gomoku: "G", gomoku3: "Y", xiangqi: "X", truth: "T", million: "M", coup: "Q", poker: "P" }[kind];
       do { r.code = prefix + crypto.randomBytes(3).toString("hex").slice(0, kind === "catan" || poker ? 4 : 5).toUpperCase(); } while (rooms.has(r.code));
       watch(r, s, connection, data); rooms.set(r.code, r); return true;
     }

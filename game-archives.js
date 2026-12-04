@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const names = { catan: "卡坦岛 / Catan", bridge: "桥牌 / Bridge", gomoku: "五子棋 / Gomoku", xiangqi: "中国象棋 / Xiangqi", truth: "真心话与大冒险 / Truth or Dare", million: "百万美金 / Millions of Dollars", coup: "政变 / Coup", poker: "德州扑克 / Hold'em" };
+  const names = { catan: "卡坦岛 / Catan", bridge: "桥牌 / Bridge", gomoku: "五子棋 / Gomoku", gomoku3: "三人五子棋 / Three-player Gomoku", xiangqi: "中国象棋 / Xiangqi", truth: "真心话与大冒险 / Truth or Dare", million: "百万美金 / Millions of Dollars", coup: "政变 / Coup", poker: "德州扑克 / Hold'em" };
   function mount({ game, send, view, name, anchor, beforeImport, local }) {
     const dialog = document.createElement("dialog"), input = document.createElement("input"), button = document.createElement("button");
     dialog.className = "room-control-dialog archive-dialog";
@@ -53,7 +53,7 @@
     }
     function drawLobby() {
       mode = "lobby";
-      const sides = lobby.game === "bridge" ? ["北 / North", "东 / East", "南 / South", "西 / West"] : lobby.game === "xiangqi" ? ["红方 / Red", "黑方 / Black"] : lobby.game === "gomoku" ? ["黑棋 / Black", "白棋 / White"] : null;
+      const sides = lobby.game === "bridge" ? ["北 / North", "东 / East", "南 / South", "西 / West"] : lobby.game === "xiangqi" ? ["红方 / Red", "黑方 / Black"] : lobby.game === "gomoku3" ? ["黑棋 / Black", "白棋 / White", "蓝棋 / Blue"] : lobby.game === "gomoku" ? ["黑棋 / Black", "白棋 / White"] : null;
       show("选择座位 / Choose a seat", `<p>${esc(names[lobby.game])}</p><p class="archive-code">房间 / Room <strong>${esc(lobby.code)}</strong><button data-archive="copy" title="复制房间码 / Copy room code"><i data-lucide="copy"></i></button></p><p>入座后继承该位置的牌和资产，不能再换座。第一位入座者为房主；坐齐后由房主继续。<small>Your seat keeps its cards and assets and cannot be changed. The first seated player hosts; the host resumes after all seats are filled.</small></p><div class="archive-seats">${lobby.seats.map(s => `<button data-archive-seat="${s.index}" ${s.vacant ? "" : "disabled"}><strong>${s.position + 1}. ${esc(sides?.[s.index] || "座位 / Seat")}</strong><span>${esc(s.vacant ? "入座 / Take seat" : s.name)}</span></button>`).join("")}</div>`, '<button data-archive="cancel">暂不入座 / Not now</button>');
     }
     button.onclick = () => {

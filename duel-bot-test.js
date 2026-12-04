@@ -80,7 +80,7 @@ test("Pikafish: search uses full move history and legal replies after undo", { s
   assert.match(positionCommand(E.snapshot(custom)), /^position fen .* w - - 0 1$/);
 });
 test("Native cancellation resolves only after the child closes; a fresh search still works", { skip: !supported, timeout: 15000 }, async () => {
-  for (const type of E.TYPES) {
+  for (const type of ["gomoku", "xiangqi"]) {
     const g = E.createGame(type); if (type === "gomoku") E.move(g, 0, { to: 112 });
     const search = startSearch(E.snapshot(g), "hard", { requireNative: true });
     await new Promise(r => setTimeout(r, 80));
@@ -91,7 +91,7 @@ test("Native cancellation resolves only after the child closes; a fresh search s
   }
 });
 test("Emergency JS fallback remains cancellable and legal", { timeout: 10000 }, async () => {
-  for (const type of E.TYPES) {
+  for (const type of ["gomoku", "xiangqi"]) {
     const g = E.createGame(type), result = await startSearch(E.snapshot(g), "easy", { native: false }).done;
     assert.equal(result.fallback, true);
     assert.ok(E.legal(g).some(m => m.to === result.move.to && m.from === result.move.from));

@@ -198,3 +198,13 @@ test("Coup explains costs, response sequence, private cards and club differences
   for (const phrase of ["ten or more", "refunded", "without refunding", "two influence", "first seat", "Voluntarily declining", "hidden cards remain private"]) assert(text.includes(phrase), phrase);
   assert.match(read("index.html"), /class="club-game coup-game" href="coup.html"/);
 });
+
+
+test("three-player Gomoku explains independent colors, resignation, requests and the club variant", () => {
+  const text=JSON.stringify(data.gomoku3);
+  assert.deepEqual(data.gomoku3.title, ["三人五子棋规则", "Three-player Gomoku Rules"]);
+  for (const phrase of ["15×15", "Black starts", "then White", "then Blue", "five or more", "no forbidden moves", "stones stay in place", "last non-resigned player wins", "all other active players", "Bots automatically accept", "all three names"]) assert(text.toLowerCase().includes(phrase.toLowerCase()), phrase);
+  assert.equal(data.gomoku3.sources.length, 0, "custom variant must not masquerade as official tournament rules");
+  assert.match(read("index.html"), /class="club-game gomoku3-game" href="duel.html\?game=gomoku3"/);
+  assert.match(read("duel-local-worker.js"), /importScripts\("gomoku3\.js", "duel-engine\.js"\)/);
+});

@@ -48,3 +48,5 @@
 @media(max-width:1200px){.app-header{grid-template-columns:1fr auto}.app-header .view-tabs{grid-column:1/-1;grid-row:2;display:flex;flex-wrap:wrap;justify-content:center;width:100%}.app-header .language-toggle{grid-column:2;grid-row:1}.app-header .view-tabs>*{min-height:34px}}
 
 .coup-art{background:#f4f1e8}.coup-art img{width:100%;height:100%;object-fit:contain}.coup-game .club-play{color:#24463d}
+
+.gomoku3-game .club-play{color:#286786}

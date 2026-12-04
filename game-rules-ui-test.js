@@ -27,6 +27,7 @@ async function main() {
       { game: "million", url: "/million.html", button: "#rulesBtn", dialog: "#gameRulesDialog", title: "Millions of Dollars" },
       { game: "million-brute", url: "/million.html", button: '#createSettings [data-rules-section="brute-sharing"]', dialog: "#gameRulesDialog", title: "Millions of Dollars" },
       { game: "gomoku", url: "/duel.html?game=gomoku", button: "#rulesBtn", dialog: "#gameRulesDialog", title: "Gomoku Rules" },
+      { game: "gomoku3", url: "/duel.html?game=gomoku3", button: "#rulesBtn", dialog: "#gameRulesDialog", title: "Three-player Gomoku Rules" },
       { game: "xiangqi", url: "/duel.html?game=xiangqi", button: "#rulesBtn", dialog: "#gameRulesDialog", title: "Xiangqi Rules" },
       { game: "bridge", url: "/bridge.html", button: "#rulesBtn", dialog: "#rulesDialog", title: "Bridge Rules" },
       { game: "catan", url: "/catan.html", button: "#helpButton", dialog: "#helpDialog", title: "Base Game Rules" },
@@ -78,7 +79,7 @@ async function main() {
     await page.evaluate(() => document.querySelector(".hand-rank-open").click());
     assert.equal(await page.locator('#gameRulesDialog [data-rule-section="rankings"] li').count(), 10);
     assert(await page.locator("#gameRulesDialog .bg-rules-body").evaluate((el) => el.scrollTop > 0));
-    assert.deepEqual(errors, []); console.log("Shared rules browser checks passed: all eight games, Seafarers/map rules, four viewports, end scrolling, keyboard, focus, rankings and no gameplay messages.");
+    assert.deepEqual(errors, []); console.log("Shared rules browser checks passed: all nine entries, Seafarers/map rules, four viewports, end scrolling, keyboard, focus, rankings and no gameplay messages.");
   } finally {
     await browser?.close(); const closed = once(child, "exit"); child.kill(); await closed;
   }

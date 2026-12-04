@@ -4,7 +4,9 @@ const E = require("./duel-engine");
 const G = require("./gomoku-adapter");
 const { game, level } = workerData;
 const send = (move, depth) => parentPort.postMessage({ move, depth });
-if (game.type === "gomoku") {
+if (game.type === "gomoku3") {
+  require("./gomoku3-ai").choose(game, level, { onBest: send });
+} else if (game.type === "gomoku") {
   const [black, white] = G.bitboards(game.board), us = game.current === 0 ? "black" : "white", them = game.current === 0 ? "white" : "black";
   const forced = G.threats(black, white, us)[0] || G.threats(black, white, them)[0];
   if (forced) send({ to: forced.row * 15 + forced.col }, 1);

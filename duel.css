@@ -3,3 +3,19 @@
 @media(prefers-reduced-motion:no-preference){.player-strip.active{animation:turn-light 2s ease-in-out infinite}.stone-face,.piece-face{animation:place-piece .18s ease-out}@keyframes turn-light{50%{box-shadow:0 0 0 3px #d9b44945,0 0 22px #d9b44955}}@keyframes place-piece{from{opacity:.65}to{opacity:1}}}
 /* Same-device controls share the existing compact board toolbar. */
 .segmented:has([value="local"]) span{flex-direction:column;gap:4px;text-align:center;min-height:64px;overflow-wrap:anywhere}.room-heading{flex-wrap:wrap}#secondNameRow{margin:12px 0}#localSaveButton{flex:0 0 38px}
+
+/* Three-player Gomoku shares the same table, profile and room controls. */
+.opponent-strips{display:grid;gap:8px}
+.three-player .opponent-strips{grid-template-columns:repeat(2,minmax(0,1fr))}
+.three-player .opponent-strips .player-strip{display:grid;grid-template-columns:43px minmax(0,1fr);gap:4px 9px;align-content:center}
+.three-player .opponent-strips .duel-avatar{grid-row:1 / 3}
+.three-player .opponent-strips .player-side{grid-column:2;margin-left:0;text-align:left}
+.player-result{font-size:12px;color:#8a5743}
+.stone-2{fill:#286b89;stroke:#1e526d}.stone-face.stone-2{fill:#3687ad}.n-2{fill:#fff}.dot-blue{background:#3687ad}
+.gomoku-variants{display:flex;gap:8px;margin:14px 0}.gomoku-variants a{flex:1;min-width:0;padding:9px 8px;border:1px solid var(--line);border-radius:9px;text-align:center;color:#678576;text-decoration:none;font-weight:700}.gomoku-variants a[aria-current]{color:var(--accent);background:#e1ece3;border-color:var(--accent)}.gomoku-variants small{display:block;font-size:11px;font-weight:500;margin-top:2px}
+.mode-note{font-size:14px;line-height:1.6;background:#e1ece3;border-radius:9px;padding:10px}.mode-note small{font-size:12px;display:block;color:#678576}
+#thirdNameRow{margin-top:12px}
+.request-progress{font-size:14px;line-height:1.5}.request-progress small{display:block;font-size:12px}
+.remove-lobby-bot{margin-left:auto;flex:0 0 38px}.lobby-seat>div{min-width:0;overflow-wrap:anywhere}
+.player-chat{width:max-content;max-height:130px;overflow:auto}
+@media(max-width:600px){.three-player .opponent-strips .player-strip{grid-template-columns:34px minmax(0,1fr);gap:3px 7px;padding:8px 7px}.three-player .opponent-strips .duel-avatar{width:34px;height:34px}.three-player .opponent-strips .player-name{font-size:14px}.three-player .opponent-strips .player-meta{font-size:12px}.three-player .opponent-strips .player-side{font-size:12px;white-space:normal}.three-player .board-host{max-width:min(100%,max(280px,calc(100dvh - 305px)))}.three-player .lobby-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.three-player .lobby-actions button{white-space:normal;min-height:44px}.three-player .turn-status{font-size:14px;line-height:1.5}.three-player .turn-status small{font-size:12px}}

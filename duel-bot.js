@@ -119,7 +119,7 @@ function startSearch(input, level = "hard", options = {}) {
       worker.on("exit", () => {
         clearTimeout(timer);
         if (cancelled) resolve(null);
-        else if (move) resolve({ move, engine: "javascript", depth, elapsed: Date.now() - started, fallback: true, reason });
+        else if (move) resolve({ move, engine: game.type === "gomoku3" ? "gomoku3-maxn" : "javascript", depth, elapsed: Date.now() - started, fallback: game.type !== "gomoku3", reason });
         else reject(failure || Error("Fallback AI returned no legal move"));
       });
       timer = setTimeout(stopCurrent, { easy: 500, normal: 1200, hard: 2200 }[level] || 2200);
@@ -128,6 +128,7 @@ function startSearch(input, level = "hard", options = {}) {
   }
   const done = (async () => {
     if (game.phase !== "playing" || !legal.size) return null;
+    if (game.type === "gomoku3") return fallback("three-player search");
     if (options.native === false) return fallback("explicit fallback");
     try { return await native(); }
     catch (error) {

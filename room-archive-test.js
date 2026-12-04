@@ -7,13 +7,13 @@ const seats = n => Array.from({ length: n }, (_, i) => ({ token: `secret-${i}`, 
 function fixture(kind) {
   const count = ["gomoku", "xiangqi"].includes(kind) ? 2 : kind === "bridge" ? 4 : 3;
   const r = { seats: seats(count), mapId: "base", layout: "default", thieves: "both", maxPlayers: count, boards: 4, scores: [], difficulty: "easy", level: "heat", mode: "mixed", rounds: 3, capacity: count, settings: { noRepeat: false, bruteShares: true } };
-  const E = require(`./${["gomoku", "xiangqi"].includes(kind) ? "duel" : kind}-engine`);
-  r.game = ["gomoku", "xiangqi"].includes(kind) ? E.createGame(kind) : kind === "truth" ? E.createGame(count) : E.createGame(r.seats.map(p => p.name));
+  const E = require(`./${["gomoku", "gomoku3", "xiangqi"].includes(kind) ? "duel" : kind}-engine`);
+  r.game = ["gomoku", "gomoku3", "xiangqi"].includes(kind) ? E.createGame(kind) : kind === "truth" ? E.createGame(count) : E.createGame(r.seats.map(p => p.name));
   return r;
 }
-for (const kind of ["catan", "bridge", "gomoku", "xiangqi", "truth", "million", "coup"]) test(`${kind}: portable progress without identities, fresh vacant seats`, () => {
+for (const kind of ["catan", "bridge", "gomoku", "gomoku3", "xiangqi", "truth", "million", "coup"]) test(`${kind}: portable progress without identities, fresh vacant seats`, () => {
   const r = fixture(kind);
-  if (["gomoku", "xiangqi"].includes(kind)) {
+  if (["gomoku", "gomoku3", "xiangqi"].includes(kind)) {
     const E = require("./duel-engine"); for (let i = 0; i < 5; i++) E.move(r.game, r.game.current, E.legal(r.game)[0]);
   }
   const a = encode(kind, r), restored = decode(JSON.parse(JSON.stringify(a)), [kind]).room;
@@ -115,7 +115,7 @@ async function launch() {
   let errors = ""; server.stderr.on("data", chunk => { errors += chunk; }); await once(server.stdout, "data");
   const sockets = [];
   async function client(kind) {
-    const endpoint = kind === "poker" ? "ws" : ["gomoku", "xiangqi"].includes(kind) ? "duel-ws" : `${kind}-ws`;
+    const endpoint = kind === "poker" ? "ws" : ["gomoku", "gomoku3", "xiangqi"].includes(kind) ? "duel-ws" : `${kind}-ws`;
     const ws = new WebSocket(`ws://127.0.0.1:${port}/${endpoint}`), messages = []; sockets.push(ws);
     ws.on("message", raw => messages.push(JSON.parse(raw))); await once(ws, "open");
     const send = data => ws.send(JSON.stringify(data));
@@ -165,12 +165,12 @@ test("a save survives a completely new server process", { timeout: 30000 }, asyn
   } finally { await second.close(); }
 });
 
-test("eight adapters: save/cancel/export/evict/import/choose/resume, host checks and hidden-data isolation", { timeout: 120000 }, async () => {
+test("nine adapters: save/cancel/export/evict/import/choose/resume, host checks and hidden-data isolation", { timeout: 120000 }, async () => {
   const app = await launch();
   try {
-    for (const kind of ["catan", "bridge", "gomoku", "xiangqi", "truth", "million", "coup", "poker"]) {
+    for (const kind of ["catan", "bridge", "gomoku", "gomoku3", "xiangqi", "truth", "million", "coup", "poker"]) {
       let a = await app.client(kind);
-      const duel = ["gomoku", "xiangqi"].includes(kind);
+      const duel = ["gomoku", "gomoku3", "xiangqi"].includes(kind);
       await a.request({ type: "create", name: "Host", kind, difficulty: "easy", side: 0, ai: duel, seats: 3, maxPlayers: 3, capacity: 3, boards: 4 });
       if (!duel) { await a.request({ type: "fillBots" }); await a.request({ type: "start" }); }
       const liveBefore = a.messages.filter(m => m.type === "state").at(-1), exportOnly = await a.request({ type: "archiveExport" }, "archiveExported");

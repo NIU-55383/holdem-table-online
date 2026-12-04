@@ -980,6 +980,125 @@
         ["PokerStars · Betting & side pots", "https://www.pokerstars.com/help/articles/poker-rules-master/"]
       ]
     },
+    gomoku3: {
+  "title": [
+    "三人五子棋规则",
+    "Three-player Gomoku Rules"
+  ],
+  "sections": [
+    room,
+    {
+      "id": "goal",
+      "title": [
+        "三色对弈，先五连胜",
+        "Three colors, first to five wins"
+      ],
+      "items": [
+        [
+          "这是本馆的三人自由五子棋变体：15×15 棋盘，三方各自为战，不是组队，也不是正式连珠竞赛规则。",
+          "This is the club's three-player freestyle variant on a 15×15 board. Each player competes independently; it is neither a team game nor tournament Renju."
+        ],
+        [
+          "黑棋先下，然后白棋、蓝棋，按这个顺序轮流。每次在一个空交叉点落 1 颗自己的棋子。",
+          "Black starts, then White, then Blue, repeating in that order. Place one stone of your own color on an empty intersection."
+        ],
+        [
+          "任意横线、竖线或斜线上，自己的棋子连续达到 5 颗就立即获胜，6 颗及以上也算。三种颜色分别计算，其他颜色会阻断连线。",
+          "Immediately win by making five or more consecutive stones of your own color horizontally, vertically or diagonally. Different colors never combine and block each other's lines."
+        ],
+        [
+          "没有禁手、交换开局或第一手位置限制。落下后不能移动或吃掉棋子；棋盘下满仍无人五连时和棋。",
+          "There are no forbidden moves, swap opening or first-move location restrictions. Stones cannot move or capture. A full board without a winner is a draw."
+        ]
+      ]
+    },
+    {
+      "id": "setup",
+      "title": [
+        "选择玩法与执子",
+        "Choose a mode and color"
+      ],
+      "items": [
+        [
+          "机器人：你选择黑、白或蓝棋，另外两个位置由机器人补齐，可选入门、标准或进阶难度。",
+          "AI: choose Black, White or Blue; two bots fill the other seats. Choose Easy, Standard or Advanced difficulty."
+        ],
+        [
+          "好友联机：创建三人房间，分享房间号。可由三位真人参加，也可在空位补机器人；所有位置就绪后由房主开始。",
+          "Online: create a three-seat room and share its code. Play with three humans or fill empty seats with bots. The host starts once every seat is ready."
+        ],
+        [
+          "机器人会分别判断两名对手的连线，考虑取胜、防守和落子顺序；不同颜色始终各自为战。",
+          "Bots evaluate both opponents' lines separately, considering wins, defense and turn order. Each color always plays for itself."
+        ]
+      ]
+    },
+    {
+      "id": "resign",
+      "title": [
+        "认输与退出",
+        "Resigning and leaving"
+      ],
+      "items": [
+        [
+          "认输只结束你自己的参与：你的棋子留在原位，继续阻挡连线，之后跳过你的回合。其他尚未认输的人继续对局。",
+          "Resigning removes only you from the turn order. Your stones stay in place and still block lines; the remaining players continue."
+        ],
+        [
+          "只剩一方没有认输时，该方直接获胜。有人先连成五子时，整局立即结束，不再继续争第二名。",
+          "The last non-resigned player wins immediately. A five-in-a-row also ends the whole match immediately; there is no second-place playoff."
+        ],
+        [
+          "断线不会自动认输或替你落子。主动离开进行中的对局会按认输处理；房主移出玩家则留下空位并暂停，补齐后继续原局面。",
+          "A disconnection does not resign or play for you. Explicitly leaving an ongoing match counts as resignation. Host removal instead leaves a vacancy and pauses the match until it is filled."
+        ]
+      ]
+    },
+    {
+      "id": "requests",
+      "title": [
+        "悔棋、和棋与再来一局",
+        "Undo, draw and rematch"
+      ],
+      "items": [
+        [
+          "联机悔棋：只能由最后落子的人申请，撤回最近 1 手普通落子，不能跨过认输记录；其他仍参与对局的人须全部同意。",
+          "Online undo: only the player who placed the last stone can request it. Take back that one ordinary move, never across a resignation; all other active players must agree."
+        ],
+        [
+          "求和需要所有仍参与对局的真人同意；如果仍有机器人参与，本局不接受求和。有人拒绝或人员、局面发生变化时，申请作废。",
+          "A draw requires every active human's agreement. Draw offers are unavailable while an active bot remains. A rejection or a change to the players or position cancels the request."
+        ],
+        [
+          "换边或再来一局需要所有占座者同意。三人的执子依次轮换，黑棋仍先下；机器人自动同意悔棋和轮换重开。",
+          "A side rotation or rematch requires every occupied seat's agreement. Colors rotate among the three players and Black still starts. Bots automatically accept undo and color-rotation requests."
+        ]
+      ]
+    },
+    {
+      "id": "local",
+      "title": [
+        "三人同设备",
+        "Three-player pass & play"
+      ],
+      "items": [
+        [
+          "选择「同设备」，填写三人的名字并选择自己的颜色；三人使用同一棋盘，按黑、白、蓝顺序轮流落子。",
+          "Choose Pass & play, enter all three names and choose your color. Share one board and take turns as Black, White and Blue."
+        ],
+        [
+          "当前轮到谁，认输按钮就对应谁。悔棋、和棋和重开会要求当面确认所需玩家都同意；棋盘可手动翻转，也可显示手数。",
+          "Resign applies to the current player. Undo, draw and rematch ask you to confirm the relevant players' agreement on the shared device. You can flip the board and display move numbers."
+        ],
+        [
+          "刷新可恢复本机进度。保存文件会保留棋盘、回合和认输记录；导入联机房间后，三人重新选座，房主确认后继续。",
+          "Refresh restores local progress. Save files retain the board, turn and resignations. After an online import, all three seats are reclaimed before the host resumes play."
+        ]
+      ]
+    }
+  ],
+  "sources": []
+},
     gomoku: {
       title: ["五子棋规则", "Gomoku Rules"], sections: [
         { id: "goal", title: ["五子相连即胜", "Five in a row"], paragraphs: [

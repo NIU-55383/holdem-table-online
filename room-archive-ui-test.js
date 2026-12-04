@@ -10,7 +10,7 @@ async function main() {
   try {
     await once(server.stdout, "data");
     browser = await playwright.chromium.launch({ executablePath: process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true });
-    for (const kind of ["catan", "bridge", "gomoku", "xiangqi", "truth", "million", "coup", "poker"]) {
+    for (const kind of ["catan", "bridge", "gomoku", "gomoku3", "xiangqi", "truth", "million", "coup", "poker"]) {
       const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
       await context.addInitScript(() => {
         localStorage.setItem("catan-music-enabled", "false"); const Native = WebSocket;
@@ -22,7 +22,7 @@ async function main() {
         }); } };
       });
       const page = await context.newPage(); page.on("pageerror", e => errors.push(`${kind}: ${e.message}`));
-      const duel = ["gomoku", "xiangqi"].includes(kind), file = kind === "poker" ? "index.html?game=poker" : duel ? `duel.html?game=${kind}` : `${kind}.html`;
+      const duel = ["gomoku", "gomoku3", "xiangqi"].includes(kind), file = kind === "poker" ? "index.html?game=poker" : duel ? `duel.html?game=${kind}` : `${kind}.html`;
       await page.goto(`http://127.0.0.1:${port}/${file}`);
       if (kind === "truth") await page.click('[data-mode="online"]');
       await page.waitForFunction(() => window.testSocket?.readyState === 1);

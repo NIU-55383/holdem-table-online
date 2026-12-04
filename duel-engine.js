@@ -1,25 +1,29 @@
 "use strict";
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./vendor/xiangqi.cjs").Xiangqi, require("./gomoku-adapter"));
-  else root.DuelEngine = factory(root.Xiangqi, root.GomokuRules);
-})(typeof globalThis !== "undefined" ? globalThis : this, function (Xiangqi, Gomoku) {
-const TYPES = ["gomoku", "xiangqi"], LEVELS = ["easy", "normal", "hard"];
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./vendor/xiangqi.cjs").Xiangqi, require("./gomoku-adapter"), require("./gomoku3"));
+  else root.DuelEngine = factory(root.Xiangqi, root.GomokuRules, root.Gomoku3);
+})(typeof globalThis !== "undefined" ? globalThis : this, function (Xiangqi, Gomoku, Gomoku3) {
+const TYPES = ["gomoku", "gomoku3", "xiangqi"], LEVELS = ["easy", "normal", "hard"];
 const requireRule = (ok, message) => { if (!ok) throw Error(message); };
 const sideOf = (color) => color === "r" ? 0 : 1;
 const square = (i) => "abcdefghi"[i % 9] + (9 - Math.floor(i / 9));
 const index = (s) => (9 - Number(s[1])) * 9 + "abcdefghi".indexOf(s[0]);
+function playerCount(type) { return type === "gomoku3" ? 3 : 2; }
 function createGame(type) {
   requireRule(TYPES.includes(type), "未知游戏 / Unknown game");
+  if (type === "gomoku3") return Gomoku3.createGame();
   return { type, board: type === "gomoku" ? Array(225).fill(-1) : null, chess: type === "xiangqi" ? new Xiangqi() : null,
     current: 0, phase: "playing", winner: -1, reason: "", moves: [], revision: 0, positions: [] };
 }
 function legal(g) {
+  if (g.type === "gomoku3") return Gomoku3.legal(g);
   if (g.phase !== "playing") return [];
   return g.chess ? g.chess.moves({ verbose: true }).map((m) => ({ from: index(m.from), to: index(m.to) }))
     : g.board.flatMap((v, to) => v < 0 ? [{ to }] : []);
 }
 function finish(g, winner, reason) { g.phase = "over"; g.winner = winner; g.reason = reason; }
 function move(g, id, a) {
+  if (g.type === "gomoku3") return Gomoku3.move(g, id, a);
   requireRule(g.phase === "playing" && id === g.current, "还没轮到你 / Not your turn");
   requireRule(Number.isInteger(a.to), "落点无效 / Invalid destination");
   let record;
@@ -49,8 +53,9 @@ function move(g, id, a) {
   g.moves.push(record); g.revision++;
   return record;
 }
-function resign(g, id) { requireRule(g.phase === "playing", "本局已结束 / Game over"); finish(g, 1 - id, "认输 / Resignation"); g.revision++; }
+function resign(g, id) { if (g.type === "gomoku3") return Gomoku3.resign(g, id); requireRule(g.phase === "playing", "本局已结束 / Game over"); finish(g, 1 - id, "认输 / Resignation"); g.revision++; }
 function undo(g, steps) {
+  if (g.type === "gomoku3") return Gomoku3.undo(g, steps);
   requireRule(g.phase === "playing" && steps > 0 && steps <= g.moves.length, "不能悔棋 / Cannot undo");
   for (let n = 0; n < steps; n++) {
     const m = g.moves.pop(); if (g.chess) { g.chess.undo(); g.positions.pop(); } else g.board[m.to] = -1;
@@ -59,9 +64,10 @@ function undo(g, steps) {
   g.revision++;
 }
 function snapshot(g) {
+  if (g.type === "gomoku3") return Gomoku3.snapshot(g);
   return { type: g.type, board: g.chess ? g.chess.board().flat().map((p) => p ? { side: sideOf(p.color), type: p.type } : null) : g.board,
     current: g.current, phase: g.phase, winner: g.winner, reason: g.reason, moves: g.moves, revision: g.revision,
     check: Boolean(g.chess?.in_check()), legal: legal(g), fen: g.chess?.fen() };
 }
-return { TYPES, LEVELS, Xiangqi, createGame, move, resign, undo, snapshot, legal, square, index, requireRule };
+return { TYPES, LEVELS, Xiangqi, playerCount, createGame, move, resign, undo, snapshot, legal, square, index, requireRule };
 });

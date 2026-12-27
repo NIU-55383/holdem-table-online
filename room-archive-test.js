@@ -5,14 +5,17 @@ const { encode, decode } = require("./room-archive");
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const seats = n => Array.from({ length: n }, (_, i) => ({ token: `secret-${i}`, name: `Player ${i}`, position: i, bot: i > 0, auto: true, socialId: `social-${i}` }));
 function fixture(kind) {
-  const count = ["gomoku", "xiangqi"].includes(kind) ? 2 : kind === "bridge" ? 4 : 3;
+  const count = ["gomoku", "xiangqi", "pool"].includes(kind) ? 2 : kind === "bridge" ? 4 : 3;
   const r = { seats: seats(count), mapId: "base", layout: "default", thieves: "both", maxPlayers: count, boards: 4, scores: [], difficulty: "easy", level: "heat", mode: "mixed", rounds: 3, capacity: count, settings: { noRepeat: false, bruteShares: true } };
   const E = require(`./${["gomoku", "gomoku3", "xiangqi"].includes(kind) ? "duel" : kind}-engine`);
   r.game = ["gomoku", "gomoku3", "xiangqi"].includes(kind) ? E.createGame(kind) : kind === "truth" ? E.createGame(count) : E.createGame(r.seats.map(p => p.name));
   return r;
 }
-for (const kind of ["catan", "bridge", "gomoku", "gomoku3", "xiangqi", "truth", "million", "coup"]) test(`${kind}: portable progress without identities, fresh vacant seats`, () => {
+for (const kind of ["catan", "bridge", "gomoku", "gomoku3", "xiangqi", "truth", "million", "coup", "pool"]) test(`${kind}: portable progress without identities, fresh vacant seats`, () => {
   const r = fixture(kind);
+  if (kind === "pool") {
+    const E = require("./pool-engine"); E.move(r.game, 0, E.bot(r.game));
+  }
   if (["gomoku", "gomoku3", "xiangqi"].includes(kind)) {
     const E = require("./duel-engine"); for (let i = 0; i < 5; i++) E.move(r.game, r.game.current, E.legal(r.game)[0]);
   }
@@ -149,11 +152,15 @@ for (const kind of ["bridge", "truth", "million", "coup"]) test(`${kind}: every 
 });
 
 test("a save survives a completely new server process", { timeout: 30000 }, async () => {
-  const first = await launch(); let saved;
+  const first = await launch(); let saved, rack;
   try {
     const c = await first.client("bridge"); await c.request({ type: "create", name: "Old host", biddingHints: true });
     await c.request({ type: "fillBots" }); await c.request({ type: "start" });
     saved = (await c.request({ type: "archivePrepare" }, "archiveReady")).archive;
+    const pool = await first.client("pool");
+    const initial = await pool.request({ type: "create", kind: "pool", side: 0, difficulty: "normal", ai: true, name: "Breaker" });
+    await pool.request({ type: "move", rack: initial.rack, ...require("./pool-engine").bot(initial.game) });
+    rack = (await pool.request({ type: "archiveExport" }, "archiveExported")).archive;
   } finally { await first.close(); }
   const second = await launch();
   try {
@@ -162,16 +169,21 @@ test("a save survives a completely new server process", { timeout: 30000 }, asyn
     assert.equal(state.biddingHints, true);
     assert.equal(state.you, 2); assert.deepEqual(state.game.hands[2], saved.progress.hands[2]);
     assert.equal(state.game.hands[0], null); assert.equal(state.game.hands[1], null); assert.equal(state.game.hands[3], null);
+    const pool = await second.client("pool");
+    await pool.request({ type: "archiveImport", name: "Replacement", archive: rack }, "archiveLobby");
+    const restored = await pool.request({ type: "archiveClaim", seat: 1 });
+    assert.equal(restored.you, 1); assert.equal(restored.game.revision, 1);
+    assert.deepEqual(restored.game, rack.progress); assert(restored.control.paused);
   } finally { await second.close(); }
 });
 
-test("nine adapters: save/cancel/export/evict/import/choose/resume, host checks and hidden-data isolation", { timeout: 120000 }, async () => {
+test("ten adapters: save/cancel/export/evict/import/choose/resume, host checks and hidden-data isolation", { timeout: 120000 }, async () => {
   const app = await launch();
   try {
-    for (const kind of ["catan", "bridge", "gomoku", "gomoku3", "xiangqi", "truth", "million", "coup", "poker"]) {
+    for (const kind of ["catan", "bridge", "gomoku", "gomoku3", "xiangqi", "truth", "million", "coup", "poker", "pool"]) {
       let a = await app.client(kind);
-      const duel = ["gomoku", "gomoku3", "xiangqi"].includes(kind);
-      await a.request({ type: "create", name: "Host", kind, difficulty: "easy", side: 0, ai: duel, seats: 3, maxPlayers: 3, capacity: 3, boards: 4 });
+      const duel = ["gomoku", "gomoku3", "xiangqi", "pool"].includes(kind);
+      await a.request({ type: "create", name: "Host", kind, difficulty: kind === "pool" ? "normal" : "easy", side: 0, ai: duel, seats: 3, maxPlayers: 3, capacity: 3, boards: 4 });
       if (!duel) { await a.request({ type: "fillBots" }); await a.request({ type: "start" }); }
       const liveBefore = a.messages.filter(m => m.type === "state").at(-1), exportOnly = await a.request({ type: "archiveExport" }, "archiveExported");
       assert.equal(exportOnly.archive.game, kind);

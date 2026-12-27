@@ -2,15 +2,16 @@
 const { WebSocketServer, WebSocket } = require("ws");
 const crypto = require("node:crypto");
 const { startSearch } = require("./duel-bot");
-const E = require("./duel-engine"), Avatar = require("./avatar-data");
-const ensure = E.requireRule;
+const Duel = require("./duel-engine"), Avatar = require("./avatar-data");
+const ensure = Duel.requireRule;
 const Social = require("./game-social");
-function attachDuel(server) {
+function attachDuel(server, kind = "duel") {
+  const pool = kind === "pool", E = pool ? require("./pool-engine") : Duel;
   const rooms = new Map(), sessions = new Map(), wss = new WebSocketServer({ noServer: true, maxPayload: 2200000 });
   let running = 0, closed = false;
   const queue = [];
   const control = require("./room-control").createRoomControl({ rooms,
-    active: (r) => r.game?.phase === "playing" && !r.pending, started: (r) => Boolean(r.game),
+    active: (r) => r.game?.phase === "playing" && !r.pending && !(r.rollingUntil > Date.now()), started: (r) => Boolean(r.game),
     turnKey: (r) => r.game && `${r.game.revision}:${r.game.current}`, actors: (r) => r.game && !r.game.resigned?.includes(r.game.current) ? [r.game.current] : [],
     stop, changed: (r) => { broadcast(r); schedule(r); },
     remove: (r, p) => { const s = sessions.get(p.token); if (s) s.room = ""; send(p.ws, { type: "left", reason: "房主已将你移出房间 / Removed by the host" }); }
@@ -24,7 +25,7 @@ function attachDuel(server) {
   }
   const send = (ws, data) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
   function connected(p) { return p && !p.departed && (p.bot || p.ws?.readyState === WebSocket.OPEN); }
-  const countFor = kind => E.playerCount(kind);
+  const countFor = kind => Duel.playerCount(kind);
   function addBot(room) {
     const index = room.seats.indexOf(null); ensure(index >= 0, "没有空位 / No open seat");
     room.seats[index] = { token: crypto.randomUUID(), name: botName(room.seats.filter(Boolean).map(p => p.name)),
@@ -41,12 +42,14 @@ function attachDuel(server) {
     if (!valid) clearRequest(room);
     return valid;
   }
-  const archives = require("./room-archive").createRoomArchive({ kind: "duel", rooms, sessions, control, send, stop,
-    broadcast: r => { broadcast(r); schedule(r); }, validate: r => E.snapshot(r.game) });
+  const archives = require("./room-archive").createRoomArchive({ kind, rooms, sessions, control, send, stop,
+    broadcast: r => { broadcast(r); schedule(r); }, validate: r => pool ? E.validate(r.game) : E.snapshot(r.game) });
   function snapshot(room, token) {
     return { type: "state", code: room.code, kind: room.kind, difficulty: room.difficulty, you: room.seats.findIndex((p) => p?.token === token),
       host: room.seats.findIndex((p) => p?.token === room.host), seats: room.seats.map((p) => p ? { socialId: Social.publicId(p), name: p.name, avatar: p.avatar, bot: p.bot, vacant: Boolean(p.vacant), auto: Boolean(p.auto), connected: Boolean(connected(p)), ready: p.ready, departed: Boolean(p.departed) } : null),
-      game: room.game ? E.snapshot(room.game) : null, control: control.snapshot(room, room.seats.find((p) => p?.token === token)), pending: room.pending, chat: room.chat, thinking: Boolean(room.job) };
+      game: pool ? room.game : room.game ? E.snapshot(room.game) : null,
+      ...(pool ? { rolling: Math.max(0, (room.rollingUntil || 0)-Date.now()), rack:room.rack } : {}),
+      control: control.snapshot(room, room.seats.find((p) => p?.token === token)), pending: room.pending, chat: room.chat, thinking: Boolean(room.job) };
   }
   function broadcast(room) {
     control.sync(room);
@@ -56,6 +59,7 @@ function attachDuel(server) {
     room.seats.forEach((p) => { if (p && !p.bot) send(p.ws, snapshot(room, p.token)); });
   }
   function stop(room) {
+    if (pool) { clearTimeout(room.botTimer); room.botTimer = null; }
     if (room.job) { room.job.cancelled = true; room.job.cancel?.(); room.job = null; }
   }
   function pump() {
@@ -89,12 +93,33 @@ function attachDuel(server) {
       });
     }
   }
+  function shoot(room, id, data) {
+    ensure(!(room.rollingUntil > Date.now()) && !room.pending && room.game && room.rack === data.rack, "请等待本杆结束 / Wait for the current shot");
+    const replay = E.move(room.game, id, data);
+    stop(room); control.touch(room, room.seats[id]);
+    room.rollingUntil = Date.now() + replay.duration;
+    for (const seat of room.seats) send(seat?.ws, { type:"shot", code:room.code, ...replay });
+    broadcast(room); schedule(room);
+  }
   function schedule(room) {
     if (control.paused(room) || room.pending || room.job || room.game?.phase !== "playing" || room.game.resigned?.includes(room.game.current) || !connected(room.seats[room.game.current]) || !(room.seats[room.game.current]?.bot || room.seats[room.game.current]?.auto) || !room.seats.some((p) => p && !p.bot && connected(p))) return;
+    if (pool) {
+      if (room.botTimer) return;
+      const game = room.game, revision = game.revision, id = game.current;
+      room.botTimer = setTimeout(() => {
+        room.botTimer = null;
+        const p = room.seats[id];
+        if (room.game !== game || game.revision !== revision || control.paused(room) || room.pending || !connected(p) || !(p.bot || p.auto)) return;
+        try { shoot(room,id,{...E.bot(game),rack:room.rack}); }
+        catch (error) { console.error("Pool AI:",error.message); }
+      }, 900 + Math.max(0,(room.rollingUntil || 0)-Date.now()));
+      return;
+    }
     const job = { room, game: room.game, revision: room.game.revision, cancelled: false };
     room.job = job; queue.push(job); broadcast(room); pump();
   }
   function start(room) {
+    if (pool) { room.rack=crypto.randomUUID(); room.rollingUntil=0; }
     stop(room); room.game = E.createGame(room.kind); clearRequest(room);
     broadcast(room); schedule(room);
   }
@@ -113,7 +138,7 @@ function attachDuel(server) {
     if (!room.seats.some((p) => p && !p.bot && !p.departed)) { stop(room); rooms.delete(room.code); }
     else { broadcast(room); schedule(room); }
   }
-  function makeCode(kind) { let code; do { code = (kind === "gomoku3" ? "Y" : kind === "gomoku" ? "G" : "X") + crypto.randomBytes(3).toString("hex").slice(0,5).toUpperCase(); } while (rooms.has(code)); return code; }
+  function makeCode(kind) { let code; do { code = (pool ? "H" : kind === "gomoku3" ? "Y" : kind === "gomoku" ? "G" : "X") + crypto.randomBytes(3).toString("hex").slice(0,5).toUpperCase(); } while (rooms.has(code)); return code; }
   wss.on("connection", (ws) => {
     let session, count = 0, since = Date.now(); ws.alive = true;
     ws.on("pong", () => { ws.alive = true; }); ws.on("error", () => ws.close());
@@ -135,7 +160,7 @@ function attachDuel(server) {
         ensure(session?.ws === ws, "请先连接 / Connect first"); session.updated = Date.now();
         if (archives.handle(session, ws, data)) return;
         if (data.type === "create") {
-          ensure(E.TYPES.includes(data.kind) && E.LEVELS.includes(data.difficulty), "设置无效 / Invalid settings");
+          ensure(pool ? data.kind==="pool" && data.difficulty==="normal" && data.side===0 : E.TYPES.includes(data.kind) && E.LEVELS.includes(data.difficulty), "设置无效 / Invalid settings");
           ensure(rooms.size < 200, "房间已满 / Server is busy"); const name = clean(data.name); ensure(name, "请输入名字 / Enter a name");
           ensure(Number.isInteger(data.side) && data.side >= 0 && data.side < countFor(data.kind), "请选择执子 / Choose a side");
           detach(session, true);
@@ -171,6 +196,11 @@ function attachDuel(server) {
         const host = () => ensure(session.token === room.host, "仅房主可操作 / Host only");
         if (data.type === "leave") { detach(session, true); send(ws, { type: "left" }); return; }
         if (!["profile", "chat"].includes(data.type)) control.guard(room);
+        if (pool && data.type==="move") {
+          ensure(!room.seats[id].auto, "已托管 / Auto-play active"); shoot(room,id,data); return;
+        }
+        if (pool && data.type==="request") ensure(data.action==="rematch" && !(room.rollingUntil>Date.now()), "本局尚未结束 / Rack not finished");
+        if (pool && data.type==="resign") ensure(!(room.rollingUntil>Date.now()), "请等待本杆结束 / Wait for the current shot");
         if (data.type === "profile") { ensure(avatar !== undefined, "请选择头像 / Choose avatar"); room.seats[id].avatar = avatar; }
         else if (data.type === "ready") { ensure(!room.game || room.game.phase === "over", "正在对局 / Game in progress"); room.seats[id].ready = Boolean(data.ready); }
         else if (data.type === "start") { host(); ensure(!room.game && !room.pending && room.seats.every((p) => p && connected(p) && p.ready), "等待玩家准备 / Waiting for ready players"); start(room); return; }

@@ -1506,6 +1506,7 @@ const server = http.createServer((request, response) => {
 
 const catan = attachCatan(server);
 const duel = attachDuel(server);
+const pool = attachDuel(server, "pool");
 const bridge = attachBridge(server);
 const truth = attachTruth(server);
 const million = attachMillion(server);
@@ -1513,6 +1514,7 @@ const coup = attachCoup(server);
 
 server.on("upgrade", (request, socket, head) => {
   if (request.url === "/duel-ws") { duel.upgrade(request, socket, head); return; }
+  if (request.url === "/pool-ws") { pool.upgrade(request, socket, head); return; }
   if (request.url === "/bridge-ws") { bridge.upgrade(request, socket, head); return; }
   if (request.url === "/truth-ws") { truth.upgrade(request, socket, head); return; }
   if (request.url === "/coup-ws") { coup.upgrade(request, socket, head); return; }

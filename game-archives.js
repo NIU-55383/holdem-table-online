@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const names = { catan: "卡坦岛 / Catan", bridge: "桥牌 / Bridge", gomoku: "五子棋 / Gomoku", gomoku3: "三人五子棋 / Three-player Gomoku", xiangqi: "中国象棋 / Xiangqi", truth: "真心话与大冒险 / Truth or Dare", million: "百万美金 / Millions of Dollars", coup: "政变 / Coup", poker: "德州扑克 / Hold'em" };
+  const names = { pool:"中式八球 / Heyball", catan: "卡坦岛 / Catan", bridge: "桥牌 / Bridge", gomoku: "五子棋 / Gomoku", gomoku3: "三人五子棋 / Three-player Gomoku", xiangqi: "中国象棋 / Xiangqi", truth: "真心话与大冒险 / Truth or Dare", million: "百万美金 / Millions of Dollars", coup: "政变 / Coup", poker: "德州扑克 / Hold'em" };
   function mount({ game, send, view, name, anchor, beforeImport, local }) {
     const dialog = document.createElement("dialog"), input = document.createElement("input"), button = document.createElement("button");
     dialog.className = "room-control-dialog archive-dialog";

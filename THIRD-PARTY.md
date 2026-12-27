@@ -92,3 +92,8 @@ code-rendered artwork for this website. No external game UI was copied.
   The bot is not a full SAYC implementation: NT suit responses are natural,
   without Stayman or Jacoby transfers. Card sampling and bounded search are
   local application code using Bridge Tools Core for card legality and scoring.
+
+## Heyball
+
+- [Planck.js 1.4.2](https://www.npmjs.com/package/planck/v/1.4.2), MIT, `vendor/planck.min.js` and `vendor/planck-LICENSE.txt` (rigid-body collisions).
+- [Three.js 0.160.1](https://www.npmjs.com/package/three/v/0.160.1), MIT, `vendor/three.min.js` and `vendor/three-LICENSE.txt` (WebGL rendering).

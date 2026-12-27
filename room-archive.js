@@ -9,6 +9,7 @@ const copy = (value) => JSON.parse(JSON.stringify(value));
 const pick = (value, keys) => Object.fromEntries(keys.filter(k => value[k] !== undefined).map(k => [k, copy(value[k])]));
 const integer = (v, low, high) => Number.isSafeInteger(v) && v >= low && v <= high;
 const CONFIG = {
+  pool: [],
   catan: ["mapId", "layout", "thieves", "maxPlayers", "skins"], bridge: ["boards", "scores", "biddingHints"],
   gomoku: ["difficulty"], gomoku3: ["difficulty"], xiangqi: ["difficulty"], truth: ["level", "mode", "rounds", "maxPlayers", "selection", "skipLimit"],
   million: ["capacity", "settings", "edition"], coup: ["capacity"], poker: ["maxPlayers", "startingStack", "blindInterval", "practiceMode"]
@@ -247,6 +248,7 @@ function encode(kind, room) {
 
 function validateProgress(kind, g, count, config) {
   fail(g && typeof g === "object" && !Array.isArray(g));
+  if (kind === "pool") return require("./pool-engine").validate(g);
   if (kind === "gomoku3") {
     fail(["easy", "normal", "hard"].includes(config.difficulty));
     fail(Object.keys(g).every(k => ["moves", "phase", "winner", "reason", "revision", "resigned"].includes(k)));
@@ -387,9 +389,9 @@ function decode(input, allowed) {
   checkTree(input);
   fail(input?.format === FORMAT && input.version === 1 && allowed.includes(input.game));
   const a = copy(input), kind = a.game, count = a.positions?.length;
-  const bounds = { catan: [3, 6], bridge: [4, 4], gomoku: [2, 2], gomoku3: [3, 3], xiangqi: [2, 2], truth: [2, 12], million: [3, 9], coup: [2, 6], poker: [2, 8] }[kind];
+  const bounds = { pool: [2, 2], catan: [3, 6], bridge: [4, 4], gomoku: [2, 2], gomoku3: [3, 3], xiangqi: [2, 2], truth: [2, 12], million: [3, 9], coup: [2, 6], poker: [2, 8] }[kind];
   fail(Array.isArray(a.positions) && integer(count, ...bounds) && new Set(a.positions).size === count && a.positions.every(p => integer(p, 0, 11)));
-  if (kind === "gomoku3") fail(a.positions.every((p, i) => p === i));
+  if (kind === "gomoku3" || kind === "pool") fail(a.positions.every((p, i) => p === i));
   fail(a.config && typeof a.config === "object" && !Array.isArray(a.config));
   const config = pick(a.config, CONFIG[kind]);
   const progress = validateProgress(kind, a.progress, count, config);
@@ -397,6 +399,7 @@ function decode(input, allowed) {
   const seats = a.positions.map((position, i) => ({ token: crypto.randomUUID(), name: `座位 ${i + 1} / Seat ${i + 1}`, position, avatar: null, bot: false, auto: false, vacant: true, ready: false, ws: null }));
   const room = { ...config, host: "", seats, game: progress, chat: [], pending: null, seatSwap: null, job: null, timer: null, timerKey: null, updated: Date.now(), archiveRestoring: true };
   if (["gomoku", "gomoku3", "xiangqi"].includes(kind)) room.kind = kind;
+  if (kind === "pool") Object.assign(room,{kind, difficulty:"normal", rack:crypto.randomUUID()});
   if (kind === "million") { room.generation = crypto.randomUUID(); room.negotiationUntil = Date.now() + 5000; }
   if (kind === "poker") {
     Object.assign(room, pick(progress, POKER), { game: undefined, hostId: "", originalHostId: "", botSerial: 0, nextHandAt: 0, playerReads: {}, botTimer: null, autoNextTimer: null });
@@ -451,7 +454,7 @@ function createRoomArchive(options) {
       const { kind, room: r } = decode(data.archive, allowed);
       // Exercise the engine's private/public view before registering untrusted state.
       options.validate(r);
-      const prefix = { catan: "C", bridge: "B", gomoku: "G", gomoku3: "Y", xiangqi: "X", truth: "T", million: "M", coup: "Q", poker: "P" }[kind];
+      const prefix = { pool:"H", catan: "C", bridge: "B", gomoku: "G", gomoku3: "Y", xiangqi: "X", truth: "T", million: "M", coup: "Q", poker: "P" }[kind];
       do { r.code = prefix + crypto.randomBytes(3).toString("hex").slice(0, kind === "catan" || poker ? 4 : 5).toUpperCase(); } while (rooms.has(r.code));
       watch(r, s, connection, data); rooms.set(r.code, r); return true;
     }

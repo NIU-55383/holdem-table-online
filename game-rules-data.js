@@ -11,6 +11,30 @@
     ["悔棋撤回最后一步，求和与换边再来都需在同一设备确认双方同意。认输针对当前行棋方。刷新可恢复本机进度；保存并退出会下载通用存档，之后可导入联机房间重新选座。", "Undo takes back the last move. Undo, draw and rematch ask for both players' agreement on the shared device. Resignation applies to the side to move. Refresh restores local progress; Save & leave downloads a portable file, which can later be imported into an online room with fresh seat selection."]
   ] };
   const data = {
+    pool: {
+      title: ["中式八球规则","Heyball Rules"],
+      sections: [
+        {id:"goal", title:["目标与模式","Goal & modes"], paragraphs:[
+          ["用白球击打目标球。先打完自己的一组球，再单独合法打进黑八获胜。不用报球或指定球袋。","Strike the cue ball. Clear your group, then legally pot the 8-ball on a separate shot to win. No ball or pocket calls are required."],
+          ["同机双人轮流操作。联机时创建房间，把房间码给对手；对手准备后房主开球，也可添加机器人。再来一局时双方交换开球顺序。","Take turns on one device, or share a room code online. The host starts once the guest is ready, or adds a bot. Players swap the break on a rematch."]
+        ]},
+        {id:"aim", title:["瞄准、力度与加塞","Aim, power & spin"], paragraphs:[
+          ["俯视时点球桌选择方向，第一人称时左右拖动转向。刻度条和左右箭头可微调。虚线只表示初始瞄准方向。两种视角共用同一杆设置。","Top view: tap the table to aim. First person: drag horizontally to turn. Drag the scale or use the arrows for fine adjustments. The guide shows initial aim only. Both views share the shot settings."],
+          ["拖动力度条，调整白球图标上的击球点，再点击球。上方是高杆，下方是低杆，可让白球在碰撞后前进或回拉。左右加塞影响碰库后的方向；距离越远，台呢摩擦对旋转的影响越大。","Set power and move the tip on the cue-ball control, then shoot. Hit above center for follow, below for draw. Side spin changes the rebound off a cushion. Cloth friction changes spin as the ball travels."]
+        ]},
+        {id:"break", title:["开球与分组","Break & groups"], paragraphs:[
+          ["开球线后放置白球。开球须进球或至少四颗不同的目标球碰库。合法进球可继续，但开球不分组。开球进黑八则重置黑八；同时犯规就换人。","Break from behind the head string. Pocket a ball or drive four distinct object balls to cushions. A legal pot continues play but does not assign groups. Re-spot the 8 if potted on the break; a foul passes the turn."],
+          ["开放球局可先碰黑八以外的任何目标球。开球后第一杆合法进球决定分组：全色 1–7，花色 9–15。若两组都进，按先入袋的球定组。之后必须先碰己方球；合法打进己方球可继续，否则换人。","On an open table hit any object ball except the 8 first. The first legal pot after the break assigns solids (1–7) or stripes (9–15). If both drop, the first pot sets the group. Hit your group first and legally pot one of yours to continue; otherwise the turn passes."]
+        ]},
+        {id:"fouls", title:["犯规与胜负","Fouls & result"], paragraphs:[
+          ["白球落袋、未碰球、先碰错球，或正常击球碰球后既未进球也没有球碰库，均为犯规。进袋的花色球和全色球不取回。","A scratch, no contact, wrong first contact or no pot and no rail after contact on a regular shot is a foul. Potted solids and stripes stay down."],
+          ["犯规后对方获全台自由球；开球犯规则须在线后摆球，要打线后的目标球，白球须先过线。点「摆白球」后在俯视图选择空位，也可沿用默认位置。","A foul gives ball in hand anywhere, except after a break foul: place behind the head string and cross it before hitting an object ball behind it. Use Place cue and select a free spot in top view, or keep the default."],
+          ["非开球时，提前打进黑八、最后一颗己方球与黑八同杆进袋，或打进黑八时犯规都判负。只犯规但黑八未进，不直接判负。认输则对方获胜。","After the break you lose for an early 8, potting it with your last group ball, or fouling while potting it. A foul with the 8 still on the table does not lose the rack. Resigning awards the rack to the opponent."],
+          ["本馆休闲规则不比球、不限时，不提供跳球、扎杆或开球重摆选项。","Club format: no lag, shot clock, jump shots, massé shots or choice to re-rack after the break."]
+        ]},room
+      ],
+      sources:[["WPA · Heyball","https://wpapool.com/wp-content/uploads/2025/08/250816-Rules-of-Heyball.pdf"]]
+    },
     coup: {
   "title": [
     "政变规则",

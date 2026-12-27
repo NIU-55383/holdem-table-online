@@ -44,7 +44,7 @@ function createRoomControl(options) {
   function snapshot(room, viewer) {
     const m = meta(room), idle = m.idle.get(viewer);
     return { code: room.code, you: Social.publicId(viewer), host: seats(room).find((p) => identity(p) === host(room)) ? Social.publicId(seats(room).find((p) => identity(p) === host(room))) : null,
-      started: options.started(room), paused: paused(room), archive: { supported: true, restoring: Boolean(room.archiveRestoring), saving: Boolean(room.archiveFreeze) }, auto: Boolean(viewer.auto), idleAuto: m.idleAuto, now: Date.now(),
+      allowBots: options.allowBots !== false, started: options.started(room), paused: paused(room), archive: { supported: true, restoring: Boolean(room.archiveRestoring), saving: Boolean(room.archiveFreeze) }, auto: Boolean(viewer.auto), idleAuto: m.idleAuto, now: Date.now(),
       warning: idle ? { warnAt: idle.deadline - warningMs, deadline: idle.deadline } : null,
       pending: m.pending ? { id: m.pending.id, from: m.pending.from, to: m.pending.to, next: m.pending.next } : null,
       seats: seats(room).map((p, index) => p ? { id: Social.publicId(p), index, position: p.position ?? index, name: p.name, avatar: p.avatar || null, bot: Boolean(bot(p)), vacant: Boolean(p.vacant), connected: !p.vacant && Boolean(bot(p) || connected(p)) } : null) };
@@ -91,6 +91,7 @@ function createRoomControl(options) {
       if (room.game?.players?.[index]) room.game.players[index].name = empty.name;
       for (const message of room.chat || []) if (message.playerId === index) { message.name ||= target.name; message.playerId = -1; }
     } else if (data.action === "fillBot") {
+      requireRule(options.allowBots !== false, "此游戏仅限真人加入 / Human players only");
       requireRule(isHost && target?.vacant, "仅房主可补机器人 / Host only; select an empty seat");
       const familiar = ["Connie", "Colin", "Angela", "Stephan", "Zoey", "William", "Tim", "Gary", "Alison"];
       const common = ["Emma", "Alex", "Laura", "Sarah", "Olivia", "James", "Daniel", "David", "Sophia", "Emily", "Michael", "Ryan", "Anna", "Chris"];

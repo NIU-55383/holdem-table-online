@@ -61,7 +61,7 @@ async function main(){
       for(const [q,name]of[[a,"Laura"],[b,"Colin"]]){await q.click('[data-mode="online"]');await q.waitForFunction(()=>testEvents.some(e=>e.type==="welcome"));await q.fill("#playerName",name);}
       await a.selectOption("#setupPlayers","2");await a.click('[data-category="truth"]');await a.selectOption("#selection",selection);await a.selectOption("#skipLimit","1");await a.click("#createBtn");await a.waitForFunction(()=>window.testState?.code);
       assert(await a.locator("#roomCode").isVisible());assert.equal(await a.locator("#roomCode").textContent(),await a.evaluate(()=>testState.code));
-      await b.fill("#roomInput",await a.evaluate(()=>testState.code));await b.click("#joinForm button");await b.click("#readyBtn");await a.click("#startBtn:not([disabled])");for(const q of players)await q.waitForFunction(()=>window.testState?.game?.version===3);
+      await b.fill("#roomInput",await a.evaluate(()=>testState.code));await b.click("#joinForm button");assert.equal(await b.locator("#readyBtn,#addBotBtn,#fillBotsBtn").count(),0);await a.click("#startBtn:not([disabled])");for(const q of players)await q.waitForFunction(()=>window.testState?.game?.version===3);
       const g=await a.evaluate(()=>testState.game);
       const {id,zh,en}=require("./truth-data").PROMPTS.find(p=>p.id===g.prompt.id);
       assert.deepEqual(g.prompt,{id,zh,en},"online server must use the refreshed bilingual prompt bank");

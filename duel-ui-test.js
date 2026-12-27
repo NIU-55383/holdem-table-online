@@ -40,7 +40,7 @@ const duel=attachDuel(server);server.on("upgrade",duel.upgrade);
     }
     const a=await player("gomoku","Angela"), b=await player("gomoku","William");
     await a.page.locator('[name=mode][value=friend]').check();await a.page.locator("#createBtn").click();await a.page.locator("#roomCode").waitFor();const code=await a.page.locator("#roomCode").textContent();
-    await b.page.locator("#roomInput").fill(code);await b.page.locator('#joinForm button').click();await b.page.locator("#readyBtn").waitFor();assert.equal(await b.page.locator("#roomCode").textContent(),code);await b.page.locator("#readyBtn").click();await a.page.locator("#startBtn:not([disabled])").click();
+    await b.page.locator("#roomInput").fill(code);await b.page.locator('#joinForm button').click();await b.page.locator("#roomCode").waitFor();assert.equal(await b.page.locator("#roomCode").textContent(),code);assert.equal(await b.page.locator("#readyBtn").count(),0);await a.page.locator("#startBtn:not([disabled])").click();
     await a.page.locator('[data-cell="112"]').click();await b.page.waitForFunction(()=>window.testState.game.moves.length===1);await b.page.locator('[data-cell="113"]').click();await a.page.waitForFunction(()=>window.testState.game.moves.length===2);
     await a.page.locator("#chatText").fill("Hello 棋友");await a.page.locator('#chatForm button').click();await b.page.locator(".player-chat").waitFor();assert.equal(await b.page.locator(".player-chat").textContent(),"Hello 棋友");
     await b.page.locator("#you [data-edit-avatar]").click();await b.page.locator("#avatarEmoji").fill("😀");await b.page.locator("#avatarSave").click();await a.page.waitForFunction(()=>window.testState.seats[1].avatar?.value==="😀");
@@ -49,11 +49,11 @@ const duel=attachDuel(server);server.on("upgrade",duel.upgrade);
     const xHost=await player("xiangqi","Colin"), xGuest=await player("xiangqi","Zoey");
     await xHost.page.locator('[name=mode][value=friend]').check();await xHost.page.locator("#createBtn").click();await xHost.page.locator("#roomCode").waitFor();
     const xCode=await xHost.page.locator("#roomCode").textContent();
-    await xGuest.page.locator("#roomInput").fill(xCode);await xGuest.page.locator('#joinForm button').click();await xGuest.page.locator("#readyBtn").waitFor();
+    await xGuest.page.locator("#roomInput").fill(xCode);await xGuest.page.locator('#joinForm button').click();await xGuest.page.locator("#roomCode").waitFor();
     assert.equal(await xGuest.page.locator("#roomCode").textContent(),xCode,"The displayed Xiangqi code can be entered as-is, without another prefix");
     assert.equal(await xGuest.page.evaluate(()=>window.testState.kind),"xiangqi");
     await xGuest.ctx.close();await xHost.ctx.close();
-    const hub=await browser.newPage({viewport:{width:390,height:844}});await hub.goto(`${base}/index.html`);assert.equal(await hub.locator(".club-game").count(),6);
+    const hub=await browser.newPage({viewport:{width:390,height:844}});await hub.goto(`${base}/index.html`);assert.equal(await hub.locator(".club-game").count(),9);
     for(const width of [320,390,1440]){
       await hub.setViewportSize({width,height:900});
       for(const interaction of ["default","hover","focus"]){

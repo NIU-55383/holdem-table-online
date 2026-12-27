@@ -12,28 +12,41 @@
   ] };
   const data = {
     pool: {
-      title: ["中式八球规则","Heyball Rules"],
+      title: ["台球规则","Billiards Rules"],
       sections: [
         {id:"goal", title:["目标与模式","Goal & modes"], paragraphs:[
-          ["用白球击打目标球。先打完自己的一组球，再单独合法打进黑八获胜。不用报球或指定球袋。","Strike the cue ball. Clear your group, then legally pot the 8-ball on a separate shot to win. No ball or pocket calls are required."],
-          ["同机双人轮流操作。联机时创建房间，把房间码给对手；对手准备后房主开球，也可添加机器人。再来一局时双方交换开球顺序。","Take turns on one device, or share a room code online. The host starts once the guest is ready, or adds a bot. Players swap the break on a rematch."]
+          ["中式八球限两人：先打完自己的一组球，再单独合法打进黑八获胜，不用报球或指定球袋。斯诺克可选两人或三人，按进球与对手犯规得分，局末分高者胜。","Heyball is for two: clear your group, then legally pot the 8-ball on a separate shot. No calls are required. In two- or three-player snooker, score from pots and opponents’ fouls. Highest score wins."],
+          ["可以同机轮流、与机器人对战，或建房邀请好友并用机器人补位。开局前选第一人称或第三人称、辅助线长度（关、短、中、全长），全桌共用，局中锁定。","Share a device, play against bots or invite friends to a room and fill open seats with bots. Pick first person or top view and a guide length (off, short, medium or full) before play. These settings are fixed for everyone during the frame."]
         ]},
         {id:"aim", title:["瞄准、力度与加塞","Aim, power & spin"], paragraphs:[
-          ["俯视时点球桌选择方向，第一人称时左右拖动转向。刻度条和左右箭头可微调。虚线只表示初始瞄准方向。两种视角共用同一杆设置。","Top view: tap the table to aim. First person: drag horizontally to turn. Drag the scale or use the arrows for fine adjustments. The guide shows initial aim only. Both views share the shot settings."],
-          ["拖动力度条，调整白球图标上的击球点，再点击球。上方是高杆，下方是低杆，可让白球在碰撞后前进或回拉。左右加塞影响碰库后的方向；距离越远，台呢摩擦对旋转的影响越大。","Set power and move the tip on the cue-ball control, then shoot. Hit above center for follow, below for draw. Side spin changes the rebound off a cushion. Cloth friction changes spin as the ball travels."]
+          ["第三人称俯视时点球桌瞄准。第一人称左右拖动转向，上滑站起、下滑俯身。双指或滚轮缩放，左右箭头和刻度条微调。出杆后镜头拉远，球停后回到瞄准位。","Top view: tap to aim. First person: drag sideways to aim, up to stand or down to lean in. Pinch or scroll to zoom and use the scale or arrows to fine-tune aim. The camera pulls back after each shot and returns as play settles."],
+          ["先选白球击球点，再向右拉力度条，松手出杆。拉回零点、滑到取消键或按 Esc 可取消。键盘用方向键调力度，回车出杆。上方是高杆，下方是低杆，左右加塞改变碰库后的方向。","Choose the tip position, then drag the power bar right and release to shoot. Return to zero, slide onto Cancel or press Esc to abort. With the keyboard, adjust power with arrows and shoot with Enter. Hit above center for follow, below for draw. Side spin changes cushion rebounds."]
         ]},
-        {id:"break", title:["开球与分组","Break & groups"], paragraphs:[
+        {id:"break", title:["中八 · 开球与分组","Heyball: break & groups"], paragraphs:[
           ["开球线后放置白球。开球须进球或至少四颗不同的目标球碰库。合法进球可继续，但开球不分组。开球进黑八则重置黑八；同时犯规就换人。","Break from behind the head string. Pocket a ball or drive four distinct object balls to cushions. A legal pot continues play but does not assign groups. Re-spot the 8 if potted on the break; a foul passes the turn."],
           ["开放球局可先碰黑八以外的任何目标球。开球后第一杆合法进球决定分组：全色 1–7，花色 9–15。若两组都进，按先入袋的球定组。之后必须先碰己方球；合法打进己方球可继续，否则换人。","On an open table hit any object ball except the 8 first. The first legal pot after the break assigns solids (1–7) or stripes (9–15). If both drop, the first pot sets the group. Hit your group first and legally pot one of yours to continue; otherwise the turn passes."]
         ]},
-        {id:"fouls", title:["犯规与胜负","Fouls & result"], paragraphs:[
+        {id:"fouls", title:["中八 · 犯规与胜负","Heyball: fouls & result"], paragraphs:[
           ["白球落袋、未碰球、先碰错球，或正常击球碰球后既未进球也没有球碰库，均为犯规。进袋的花色球和全色球不取回。","A scratch, no contact, wrong first contact or no pot and no rail after contact on a regular shot is a foul. Potted solids and stripes stay down."],
           ["犯规后对方获全台自由球；开球犯规则须在线后摆球，要打线后的目标球，白球须先过线。点「摆白球」后在俯视图选择空位，也可沿用默认位置。","A foul gives ball in hand anywhere, except after a break foul: place behind the head string and cross it before hitting an object ball behind it. Use Place cue and select a free spot in top view, or keep the default."],
           ["非开球时，提前打进黑八、最后一颗己方球与黑八同杆进袋，或打进黑八时犯规都判负。只犯规但黑八未进，不直接判负。认输则对方获胜。","After the break you lose for an early 8, potting it with your last group ball, or fouling while potting it. A foul with the 8 still on the table does not lose the rack. Resigning awards the rack to the opponent."],
           ["本馆休闲规则不比球、不限时，不提供跳球、扎杆或开球重摆选项。","Club format: no lag, shot clock, jump shots, massé shots or choice to re-rack after the break."]
+        ]},
+        {id:"scoring", title:["斯诺克 · 进球与计分","Snooker: scoring"], paragraphs:[
+          ["白球从 D 区开球。先打红球，每颗 1 分，一杆进两颗就得 2 分。接着指定一颗彩球：黄 2、绿 3、棕 4、蓝 5、粉 6、黑 7。打进后彩球放回球台，继续打红球。合法得分可连打，没进就换人。","Start from the D. Pot one or more reds for 1 point each, then nominate one colour: yellow 2, green 3, brown 4, blue 5, pink 6 or black 7. Re-spot the colour and return to reds. Keep shooting while scoring; a dry shot passes the turn."],
+          ["打进最后一颗红球，还能任选一次彩球并复位。接着按黄、绿、棕、蓝、粉、黑清台，合法打进的目标彩球不再放回。复位时本点被占，改放最高分的空点。","After potting the last red, play one more colour and re-spot it. Then clear yellow, green, brown, blue, pink and black in order, leaving each down. If a spot is occupied when re-spotting, use the highest vacant spot."],
+          ["总分是整局累计。单杆是一次上手连续进球的得分，比如红、黑、红共 9 分，换人时单杆清零。逐杆记分表列出最近 100 次出杆、进球和每位玩家的分数变化。","Total is the frame score. A break counts consecutive scoring shots in one visit: red, black, red makes 9. A new visit starts at zero. The score sheet shows the last 100 shots, pots and each player’s points per shot."]
+        ]},
+        {id:"penalty", title:["斯诺克 · 罚分与自由球","Snooker: fouls & free balls"], paragraphs:[
+          ["白球落袋、没碰到球、先碰错球或进错球，均为犯规。本杆进球不计分，红球留袋，彩球复位。取 4 分、目标球分值和犯规涉及的球分值中最高者，罚 4–7 分。犯规者不扣已有分数，分数加给对手。","An in-off, no contact, wrong first contact or wrong pot is a foul. No points for the shot; reds stay down and colours are re-spotted. The penalty is the highest of 4, the ball on and offending balls (4–7). Opponents receive points; none are deducted from the offender."],
+          ["白球落袋后只能在 D 区摆球。犯规后若合法目标球都被遮挡，可指定一颗其他彩球作自由球，按目标球计分并复位。例如蓝球代替红球，打进只得 1 分。也可让犯规者从现有球位再打。遮挡由程序近似判断，不模拟裁判的无意识救球判罚和球位还原。","After an in-off place the cue ball in the D. If snookered after a foul, nominate another colour as a free ball, worth the ball on and re-spotted if potted. Blue replacing red scores 1. Alternatively, ask the offender to play again from the resulting position. Obstruction is estimated; referee-called misses and position restoration are not simulated."]
+        ]},
+        {id:"frame", title:["斯诺克 · 三人局与胜负","Snooker: three players & result"], paragraphs:[
+          ["三人局是本馆玩法，按座位轮换。犯规后其余在局玩家各获全额罚分。例如甲应打红球却先碰黑球：甲 +0，乙 +7，丙 +7，由乙选择接打或让甲再打。认输者不再参与轮转和计分。","Three players is a house variant with rotation in seat order. Each remaining opponent receives the full penalty. If A hits black first when on red: A +0, B +7, C +7; B may play or send A back in. Conceding players leave the rotation and scoring."],
+          ["清台只剩黑球时，进球或犯规后结算。最高分并列就重摆黑球，仅并列者参加，系统随机选一人从 D 区开球。再次进球或犯规后重新比较总分。","When only black remains, a pot or foul settles the frame. If tied for first, only the leaders play a re-spotted black. A randomly selected leader starts from the D. Compare totals again after a pot or foul."]
         ]},room
       ],
-      sources:[["WPA · Heyball","https://wpapool.com/wp-content/uploads/2025/08/250816-Rules-of-Heyball.pdf"]]
+      sources:[["WPA · Heyball","https://wpapool.com/wp-content/uploads/2025/08/250816-Rules-of-Heyball.pdf"],["WPBSA · Snooker","https://www.wpbsa.com/wp-content/uploads/2198_WPBSA-Rulebook-2024-25.pdf"]]
     },
     coup: {
   "title": [
@@ -848,8 +861,8 @@
           ],
           "paragraphs": [
             [
-              "先选 2–8 人。同机轮流：输入对应人数的名字，在同一设备操作，无需游戏服务器连接。好友联机：房主开房，朋友输入房间码；达到设定人数且全员准备后开始，各自操作自己的回合。",
-              "Choose 2–8 players. Pass & play: enter that many names and use one device, without a game-server connection. Online: create a room and share its code; fill the selected seats and ready up before starting. Each person controls their own actions."
+              "先选 2–8 人。同机轮流：输入对应人数的名字，在同一设备操作，无需游戏服务器连接。好友联机：房主开房，朋友输入房间码；坐齐设定人数且都在线时由房主开局，各自操作自己的回合。",
+              "Choose 2–8 players. Pass & play: enter that many names and use one device, without a game-server connection. Online: create a room and share its code; the host starts once the selected number of people are connected. Each person controls their own actions."
             ],
             [
               "可选真心话、大冒险或混合 Mixed。前两种整局固定题型；混合模式由当轮提问者选择真心话或大冒险。两人且只玩真心话时，还可选「共同回答」。",
@@ -932,8 +945,8 @@
               "One response advances paired play; together mode waits for both. Play has no fixed endpoint: leave whenever you are done, or save first to continue another time. Leaving a local game clears its progress on this device. Online, your seat remains so others can wait for you or arrange a host-managed replacement."
             ],
             [
-              "机器人和托管可以自动选题、发题，回应时只跳过，不会替真人确认完成。跳过用尽时等待手动回应，机器人可由房主换成真人。若主要用机器人试玩，开局可选不限跳过。在线托管仍显示在线。",
-              "Bots and auto-play can choose and send prompts; when responding they only skip, never claim a real person completed a challenge. At zero skips, wait for a manual response; the host can replace a bot with a human. Choose unlimited skips for bot demonstrations. Connected auto-playing humans stay online."
+              "仅限真人加入。托管可以自动选题、发题，回应时只跳过，不会替真人确认完成。跳过用尽时等待本人回应。托管期间在线状态不变。",
+              "Human players only. Auto-play can choose and send prompts. It can only skip responses, never confirm completion. With no skips left it waits for you. Connected players stay online during auto-play."
             ]
           ]
         },
@@ -949,8 +962,8 @@
               "Shared room controls apply: a host transfer or request requires the other person's approval. A disconnected host keeps hosting for five minutes; returning in time cancels succession. On expiry, the next online human in seat order takes over. Explicitly leaving transfers hosting immediately."
             ],
             [
-              "开局后房主可通过两次具名确认移除其他真人或机器人，空位保留原座位与完成次数并暂停行动。新加入的真人填第一个空位，或由房主给指定空位补机器人，全部补齐后继续。移除不是封禁，被移除者可主动输入房间码再次加入；刷新不自动重新入座。",
-              "After starting, the host may remove another human or bot through two confirmations naming the target. The vacant seat keeps its position and completion count, and play pauses. A new human fills the first vacancy, or the host assigns a bot to a chosen vacancy; play resumes once all vacancies are filled. Removal is not a ban: the person may enter the code to join again, but is not automatically reseated on refresh."
+              "开局后房主可通过两次具名确认移除其他玩家，空位保留原座位与完成次数并暂停行动。新加入的真人填第一个空位，全部补齐后继续。移除不是封禁，被移除者可主动输入房间码再次加入；刷新不自动重新入座。",
+              "After starting, the host may remove another player through two confirmations naming the target. The vacant seat keeps its position and completion count, and play pauses. A new human fills the first vacancy; play resumes once all vacancies are filled. Removal is not a ban: the person may enter the code to join again, but is not automatically reseated on refresh."
             ],
             [
               "两分钟未操作自动托管默认关闭，仅房主可为全房开启。开启后只对当前需行动的在线真人计时，最后 20 秒提醒；有效行动或「我还在」会重置时间。聊天、头像和表情不重置计时，空位时暂停。关闭房间托管会停止超时接管，但保留个人主动开启的托管。",
@@ -1049,7 +1062,7 @@
         ],
         [
           "好友联机：创建三人房间，分享房间号。可由三位真人参加，也可在空位补机器人；所有位置就绪后由房主开始。",
-          "Online: create a three-seat room and share its code. Play with three humans or fill empty seats with bots. The host starts once every seat is ready."
+          "Online: create a three-seat room and share its code. Play with three humans or fill empty seats with bots. The host starts once all seats are occupied and connected."
         ],
         [
           "机器人会分别判断两名对手的连线，考虑取胜、防守和落子顺序；不同颜色始终各自为战。",

@@ -7,6 +7,7 @@ const ensure = Duel.requireRule;
 const Social = require("./game-social");
 function attachDuel(server, kind = "duel") {
   const pool = kind === "pool", E = pool ? require("./pool-engine") : Duel;
+  const engine=r=>pool?E.forGame(r.variant):E;
   const rooms = new Map(), sessions = new Map(), wss = new WebSocketServer({ noServer: true, maxPayload: 2200000 });
   let running = 0, closed = false;
   const queue = [];
@@ -29,7 +30,7 @@ function attachDuel(server, kind = "duel") {
   function addBot(room) {
     const index = room.seats.indexOf(null); ensure(index >= 0, "没有空位 / No open seat");
     room.seats[index] = { token: crypto.randomUUID(), name: botName(room.seats.filter(Boolean).map(p => p.name)),
-      avatar: Avatar.randomBot(), bot: true, ready: true };
+      avatar: Avatar.randomBot(), bot: true };
   }
   function clearRequest(room) { room.pending = null; room.pendingHost = null; room.pendingMembers = null; }
   function checkRequest(room) {
@@ -43,12 +44,12 @@ function attachDuel(server, kind = "duel") {
     return valid;
   }
   const archives = require("./room-archive").createRoomArchive({ kind, rooms, sessions, control, send, stop,
-    broadcast: r => { broadcast(r); schedule(r); }, validate: r => pool ? E.validate(r.game) : E.snapshot(r.game) });
+    broadcast: r => { broadcast(r); schedule(r); }, validate: r => pool ? engine(r).validate(r.game) : E.snapshot(r.game) });
   function snapshot(room, token) {
     return { type: "state", code: room.code, kind: room.kind, difficulty: room.difficulty, you: room.seats.findIndex((p) => p?.token === token),
-      host: room.seats.findIndex((p) => p?.token === room.host), seats: room.seats.map((p) => p ? { socialId: Social.publicId(p), name: p.name, avatar: p.avatar, bot: p.bot, vacant: Boolean(p.vacant), auto: Boolean(p.auto), connected: Boolean(connected(p)), ready: p.ready, departed: Boolean(p.departed) } : null),
+      host: room.seats.findIndex((p) => p?.token === room.host), seats: room.seats.map((p) => p ? { socialId: Social.publicId(p), name: p.name, avatar: p.avatar, bot: p.bot, vacant: Boolean(p.vacant), auto: Boolean(p.auto), connected: Boolean(connected(p)), ready: Boolean(connected(p)), departed: Boolean(p.departed) } : null),
       game: pool ? room.game : room.game ? E.snapshot(room.game) : null,
-      ...(pool ? { rolling: Math.max(0, (room.rollingUntil || 0)-Date.now()), rack:room.rack } : {}),
+      ...(pool ? { variant:room.variant, perspective:room.perspective, guide:room.guide, rolling: Math.max(0, (room.rollingUntil || 0)-Date.now()), rack:room.rack } : {}),
       control: control.snapshot(room, room.seats.find((p) => p?.token === token)), pending: room.pending, chat: room.chat, thinking: Boolean(room.job) };
   }
   function broadcast(room) {
@@ -95,7 +96,7 @@ function attachDuel(server, kind = "duel") {
   }
   function shoot(room, id, data) {
     ensure(!(room.rollingUntil > Date.now()) && !room.pending && room.game && room.rack === data.rack, "请等待本杆结束 / Wait for the current shot");
-    const replay = E.move(room.game, id, data);
+    const replay = engine(room).move(room.game, id, data);
     stop(room); control.touch(room, room.seats[id]);
     room.rollingUntil = Date.now() + replay.duration;
     for (const seat of room.seats) send(seat?.ws, { type:"shot", code:room.code, ...replay });
@@ -110,7 +111,7 @@ function attachDuel(server, kind = "duel") {
         room.botTimer = null;
         const p = room.seats[id];
         if (room.game !== game || game.revision !== revision || control.paused(room) || room.pending || !connected(p) || !(p.bot || p.auto)) return;
-        try { shoot(room,id,{...E.bot(game),rack:room.rack}); }
+        try { shoot(room,id,{...engine(room).bot(game),rack:room.rack}); }
         catch (error) { console.error("Pool AI:",error.message); }
       }, 900 + Math.max(0,(room.rollingUntil || 0)-Date.now()));
       return;
@@ -120,7 +121,7 @@ function attachDuel(server, kind = "duel") {
   }
   function start(room) {
     if (pool) { room.rack=crypto.randomUUID(); room.rollingUntil=0; }
-    stop(room); room.game = E.createGame(room.kind); clearRequest(room);
+    stop(room); room.game = pool ? engine(room).createGame(room.seats.length) : E.createGame(room.kind); clearRequest(room);
     broadcast(room); schedule(room);
   }
   function detach(session, explicit) {
@@ -130,7 +131,7 @@ function attachDuel(server, kind = "duel") {
     if (room.game?.current === id) stop(room);
     control.elect(room, { immediate: explicit && room.host === seat.token });
     if (explicit) {
-      if (room.game?.phase === "playing" && !control.paused(room) && !room.game.resigned?.includes(id)) { stop(room); E.resign(room.game, id); seat.auto = false; }
+      if (room.game?.phase === "playing" && !control.paused(room) && !room.game.resigned?.includes(id)) { stop(room); engine(room).resign(room.game, id); seat.auto = false; }
       if (!room.game) room.seats[id] = null; else seat.departed = true;
       session.room = "";
     }
@@ -161,11 +162,18 @@ function attachDuel(server, kind = "duel") {
         if (archives.handle(session, ws, data)) return;
         if (data.type === "create") {
           ensure(pool ? data.kind==="pool" && data.difficulty==="normal" && data.side===0 : E.TYPES.includes(data.kind) && E.LEVELS.includes(data.difficulty), "设置无效 / Invalid settings");
+          if (pool) ensure(data.perspective === undefined || ["first","third"].includes(data.perspective), "视角无效 / Invalid perspective");
+          if (pool) ensure(data.guide === undefined || E.guides.includes(data.guide), "辅助线无效 / Invalid guide");
+          if (pool) {
+            ensure(data.variant===undefined||["heyball","snooker"].includes(data.variant),"台球模式无效 / Invalid variant");
+            ensure(data.players===undefined||data.players===2||(data.variant==="snooker"&&data.players===3),"人数无效 / Invalid player count");
+          }
           ensure(rooms.size < 200, "房间已满 / Server is busy"); const name = clean(data.name); ensure(name, "请输入名字 / Enter a name");
           ensure(Number.isInteger(data.side) && data.side >= 0 && data.side < countFor(data.kind), "请选择执子 / Choose a side");
           detach(session, true);
-          const room = { code: makeCode(data.kind), kind: data.kind, difficulty: data.difficulty, host: session.token, seats: Array(countFor(data.kind)).fill(null), game: null, chat: [], pending: null, job: null, updated: Date.now() };
-          room.seats[data.side] = { token: session.token, name, avatar: avatar || null, ws, bot: false, ready: true };
+          const room = { code: makeCode(data.kind), kind: data.kind, difficulty: data.difficulty, host: session.token, seats: Array(pool ? data.players || 2 : countFor(data.kind)).fill(null), game: null, chat: [], pending: null, job: null, updated: Date.now() };
+          if (pool) Object.assign(room,{variant:data.variant || "heyball",perspective:data.perspective || "third", guide:data.guide || "full"});
+          room.seats[data.side] = { token: session.token, name, avatar: avatar || null, ws, bot: false };
           if (data.ai === true) while (room.seats.includes(null)) addBot(room);
           rooms.set(room.code, room); session.room = room.code;
           if (data.ai === true) start(room); else broadcast(room);
@@ -178,7 +186,7 @@ function attachDuel(server, kind = "duel") {
           ensure(former || !room.seats.some(p => p?.token === session.token), "你的原座位仍在房间，请先由房主移除 / Your previous seat must be removed before rejoining");
           ensure(former || control.vacancy(room) >= 0 || !room.game && room.seats.includes(null), "已开局或房间已满 / Started or full"); ensure(name, "请输入名字 / Enter a name");
           if (session.room !== room.code) detach(session, true);
-          const player = { token: session.token, name, avatar: avatar || null, bot: false, ws, ready: Boolean(room.game) };
+          const player = { token: session.token, name, avatar: avatar || null, bot: false, ws };
           if (former) { former.ws = ws; former.auto = false; if (avatar !== undefined) former.avatar = avatar; }
           else if (control.vacancy(room) >= 0) control.fill(room, control.vacancy(room), player); else room.seats[room.seats.indexOf(null)] = player;
           session.room = room.code;
@@ -199,11 +207,15 @@ function attachDuel(server, kind = "duel") {
         if (pool && data.type==="move") {
           ensure(!room.seats[id].auto, "已托管 / Auto-play active"); shoot(room,id,data); return;
         }
+        if (pool && data.type==="playAgain") {
+          ensure(room.variant==="snooker" && room.game && room.rack===data.rack && !room.pending && !(room.rollingUntil>Date.now()) && !room.seats[id].auto,"当前不能让杆 / Cannot return the turn");
+          engine(room).playAgain(room.game,id,data.revision);stop(room);control.touch(room,room.seats[id]);broadcast(room);schedule(room);return;
+        }
         if (pool && data.type==="request") ensure(data.action==="rematch" && !(room.rollingUntil>Date.now()), "本局尚未结束 / Rack not finished");
         if (pool && data.type==="resign") ensure(!(room.rollingUntil>Date.now()), "请等待本杆结束 / Wait for the current shot");
         if (data.type === "profile") { ensure(avatar !== undefined, "请选择头像 / Choose avatar"); room.seats[id].avatar = avatar; }
-        else if (data.type === "ready") { ensure(!room.game || room.game.phase === "over", "正在对局 / Game in progress"); room.seats[id].ready = Boolean(data.ready); }
-        else if (data.type === "start") { host(); ensure(!room.game && !room.pending && room.seats.every((p) => p && connected(p) && p.ready), "等待玩家准备 / Waiting for ready players"); start(room); return; }
+        else if (data.type === "ready") { ensure(!room.game, "正在对局 / Game in progress"); }
+        else if (data.type === "start") { host(); ensure(!room.game && !room.pending && room.seats.every(connected), "等待玩家到齐 / Waiting for all players"); start(room); return; }
         else if (data.type === "addBot" || data.type === "fillBots") {
           host(); ensure(!room.game && !room.pending, "只能在大厅补机器人 / Add bots in the lobby");
           ensure(room.seats.includes(null), "没有空位 / No open seat");
@@ -215,7 +227,7 @@ function attachDuel(server, kind = "duel") {
           ensure(target >= 0, "机器人已变化 / Bot changed"); clearRequest(room); room.seats[target] = null;
         }
         else if (data.type === "move") { ensure(!room.pending, "请先处理当前申请 / Resolve pending request"); ensure(room.game && data.revision === room.game.revision, "棋盘已更新 / Board changed"); E.move(room.game, id, data); stop(room); control.touch(room, room.seats[id]); clearRequest(room); }
-        else if (data.type === "resign") { ensure(room.game, "尚未开局 / Not started"); E.resign(room.game,id); stop(room); room.seats[id].auto = false; clearRequest(room); }
+        else if (data.type === "resign") { ensure(room.game, "尚未开局 / Not started"); engine(room).resign(room.game,id); stop(room); room.seats[id].auto = false; clearRequest(room); }
         else if (data.type === "request") {
           ensure(!room.pending, "请先处理当前申请 / Resolve pending request");
           ensure(["undo","draw","rematch","swap"].includes(data.action), "无效申请 / Invalid request");
@@ -260,7 +272,7 @@ function attachDuel(server, kind = "duel") {
     if (p.action === "undo") { stop(room); const n = room.kind === "gomoku3" || room.game.moves.at(-1).side === p.from ? 1 : 2; E.undo(room.game,n); }
     if (p.action === "draw") { stop(room); room.game.phase = "over"; room.game.winner = -1; room.game.reason = room.kind === "gomoku3" ? "一致同意和棋 / Draw by unanimous agreement" : "双方同意和棋 / Draw by agreement"; room.game.revision++; }
     if (p.action === "swap" || p.action === "rematch") {
-      if (room.kind === "gomoku3") {
+      if (room.seats.length === 3) {
         room.seats.push(room.seats.shift());
         room.chat.forEach(m => { if (m.playerId >= 0) m.playerId = (m.playerId + 2) % 3; });
       } else {

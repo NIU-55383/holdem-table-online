@@ -881,7 +881,7 @@
     elements.lobbyMessage.textContent = room.players.length < 2
       ? "至少还需要一位玩家 / One more player needed"
       : isHost
-        ? "全员准备后即可开局 / Start when everyone is ready"
+        ? "等待房主开局 / Waiting for the host to start"
         : room.hostConnected
           ? "等待房主开局 / Waiting for the host"
           : "房主离线，你可以接管 / Host offline, you can take over";

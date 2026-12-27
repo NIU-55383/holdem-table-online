@@ -11,6 +11,87 @@ function adjudicate(g,first,potted,extra={}){
   E.validate(g);
 }
 
+test("57.15 mm ball, 84/86 mm jaw clearance, centre pot and glancing jaw rejection",()=>{
+  const [left,right,,,end]=E.cushions;
+  assert.equal(E.R*2000,57.15);
+  assert(Math.abs(Math.hypot(left[0]-end[0],left[1]-end[1])-2*E.jaw-.084)<1e-9);
+  assert(Math.abs(right[0]-left[2]-2*E.jaw-.086)<1e-9);
+  const aim=offset=>E.simulate(balls([E.W/2+offset,.22]),{...shot,angle:-Math.PI/2,power:.26});
+  assert.deepEqual(aim(0).potted,[0]);
+  const glance=aim(.04);
+  assert(glance.balls[0] && glance.balls[0][1]>E.R);
+  assert(glance.sounds.some(([,kind])=>kind==="rail"));
+});
+const S=E.forGame("snooker");
+function stroke(g,first,pots=[],nominate){
+  S.settle(g,{first,potted:pots,balls:g.balls.map((p,i)=>pots.includes(i)?null:p)},{nominate});
+  S.validate(g);
+}
+test("AI scores a red, nominates a colour and can use a free ball",()=>{
+  const g=S.createGame();g.revision=1;g.hand="";
+  g.balls.fill(null,1,16);
+  g.balls[0]=[S.W/2,.55];g.balls[1]=[S.W/2,.22];
+  const turn=S.bot(g);
+  assert.equal(turn.nominate,undefined);
+  S.move(g,0,turn);
+  assert.equal(g.run,1);assert.equal(g.current,0);
+  const colour=S.bot(g);
+  assert(S.colours.includes(colour.nominate));
+  S.move(g,0,colour);S.validate(g);
+  const f=S.createGame();f.revision=1;f.hand="";f.free=true;
+  f.balls[0]=[S.W/2,.55];f.balls[19]=[S.W/2,.22];
+  f.balls.fill(null,1,15);f.balls[15]=[2.5,.55];f.balls[16]=[2.1,.55];
+  const free=S.bot(f);assert.equal(free.nominate,19);
+  S.move(f,0,free);assert.equal(f.run,1);assert(f.history.at(-1).freeBall);
+});
+test("snooker dimensions, D placement and a 147 clearance with all 15 black respots",()=>{
+  const g=S.createGame();
+  assert.equal(g.balls.length,22);
+  assert.deepEqual([S.W,S.H,2*S.R,S.head,S.D],[3.569,1.778,.0525,.737,.292]);
+  assert(!S.legalSpot(g.balls,[.8,.9]));assert(S.legalSpot(g.balls,g.balls[0]));
+  for(let i=1;i<=15;i++){
+    stroke(g,i,[i]);assert.equal(g.on,0);
+    assert.throws(()=>S.check(g,{}));
+    stroke(g,21,[21],21);assert.deepEqual(g.balls[21],S.spots[5]);
+  }
+  for(let i=16;i<=21;i++){assert.equal(g.on,i-14);stroke(g,i,[i]);}
+  assert.deepEqual(g.scores,[147,0]);assert.equal(g.winner,0);assert.equal(g.run,147);
+});
+test("three players: multi-red, wrong first ball, offence points and return to offender",()=>{
+  const g=S.createGame(3);
+  stroke(g,1,[1,2]);assert.equal(g.scores[0],2);
+  stroke(g,21,[0,21],16);
+  assert.deepEqual(g.scores,[2,7,7]);assert.equal(g.run,0);assert.equal(g.hand,"d");
+  assert.deepEqual(g.history[1].delta,[0,7,7]);assert.equal(g.current,1);
+  assert.throws(()=>S.playAgain(g,2,g.revision));S.playAgain(g,1,g.revision);
+  assert.equal(g.current,0);assert.throws(()=>S.playAgain(g,0,g.revision));
+  stroke(g,null);assert.deepEqual(g.scores,[2,11,11]);
+  S.resign(g,1);assert.equal(g.current,2);stroke(g,null);assert.deepEqual(g.scores,[6,11,11]);
+  S.resign(g,0);assert.equal(g.winner,2);
+});
+test("snooker free ball counts as red; colour respots on highest available spot",()=>{
+  const g=S.createGame();
+  g.balls[0]=[1,S.H/2];stroke(g,null);assert.equal(g.free,true);
+  assert.deepEqual(g.scores,[0,4]);
+  stroke(g,19,[19],19);
+  assert.deepEqual(g.history.at(-1).delta,[0,1]);assert.deepEqual(g.scores,[0,5]);assert.equal(g.on,0);
+  assert.deepEqual(g.balls[19],S.spots[3]);
+  g.balls[0]=g.balls[21];g.balls[20]=[1.1,.5];
+  stroke(g,21,[21],21);assert.deepEqual(g.balls[21],S.spots[4]);
+});
+test("last black tie, two- and three-person ranking and snooker save validation",()=>{
+  for(const count of [2,3]){
+    const g=S.createGame(count);g.on=7;g.scores[1]=7;
+    g.balls.fill(null,1,21);stroke(g,21,[21]);
+    assert(g.tie);assert.equal(g.hand,"d");assert(g.current<2);
+    const seats=g.scores.map((_,i)=>({name:"Seat "+i,position:i}));
+    const save=A.encode("pool",{game:g,variant:"snooker",seats,guide:"short",perspective:"first"});
+    const restored=A.decode(save,["pool"]).room;
+    assert.deepEqual(restored.game,g);assert.equal(restored.variant,"snooker");
+    assert.throws(()=>A.decode({...save,config:{...save.config,variant:"heyball"}},["pool"]));
+    const loser=g.current;stroke(g,null);assert.equal(g.winner,1-loser);assert.equal(g.scores[g.winner],14);
+  }
+});
 test("rack geometry, fixed-step collisions, sound cues and terminal ball positions",()=>{
   const g=E.createGame(), b=g.balls;
   assert.equal(E.targets(g).length,14);

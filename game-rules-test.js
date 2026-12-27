@@ -210,8 +210,8 @@ test("three-player Gomoku explains independent colors, resignation, requests and
   assert.match(read("duel.html"), /data-variant="gomoku3"/);
   assert.match(read("duel-local-worker.js"), /importScripts\("gomoku3\.js", "duel-engine\.js"\)/);
 });
-test("Heyball has a single club entry and bilingual play, spin and foul rules", () => {
+test("Heyball and snooker share a single club entry and bilingual play, spin and foul rules", () => {
   assert.match(read("index.html"), /class="club-game pool-game" href="pool.html"/);
-  assert.deepEqual(data.pool.title, ["中式八球规则", "Heyball Rules"]);
-  for (const word of ["开球", "加塞", "自由球", "黑八", "Top view", "draw", "ball in hand", "8-ball"]) assert(JSON.stringify(data.pool).includes(word), word);
+  assert.deepEqual(data.pool.title, ["台球规则", "Billiards Rules"]);
+  for (const word of ["斯诺克", "三人局", "黑 7", "4–7", "WPBSA", "开球", "加塞", "自由球", "黑八", "辅助线","松手出杆","Top view","release to shoot", "draw", "ball in hand", "8-ball"]) assert(JSON.stringify(data.pool).includes(word), word);
 });

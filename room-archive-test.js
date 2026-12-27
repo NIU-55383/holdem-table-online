@@ -14,6 +14,7 @@ function fixture(kind) {
 for (const kind of ["catan", "bridge", "gomoku", "gomoku3", "xiangqi", "truth", "million", "coup", "pool"]) test(`${kind}: portable progress without identities, fresh vacant seats`, () => {
   const r = fixture(kind);
   if (kind === "pool") {
+    Object.assign(r,{perspective:"first",guide:"short"});
     const E = require("./pool-engine"); E.move(r.game, 0, E.bot(r.game));
   }
   if (["gomoku", "gomoku3", "xiangqi"].includes(kind)) {
@@ -24,6 +25,12 @@ for (const kind of ["catan", "bridge", "gomoku", "gomoku3", "xiangqi", "truth", 
   assert.ok(restored.seats.every(p => p.vacant && !p.auto && !p.bot && !p.ws)); assert.equal(restored.host, "");
   assert.equal(restored.archiveRestoring, true);
   const again = encode(kind, restored); assert.deepEqual(again.progress, a.progress); assert.deepEqual(again.config, a.config);
+  if(kind==="pool"){
+    assert.deepEqual(a.config,{guide:"short",perspective:"first"});
+    const legacy=decode({...a,config:{}},[kind]).room;
+    assert.equal(legacy.guide,"full");assert.equal(legacy.perspective,"third");
+    assert.throws(()=>decode({...a,config:{guide:"invalid"}},[kind]));
+  }
   assert.throws(() => decode({ ...a, version: 999 }, [kind]), /unsupported/);
   assert.throws(() => decode({ ...a, positions: [0, 0] }, [kind]), /unsupported/);
   assert.throws(() => decode(JSON.parse(JSON.stringify(a).replace('"progress":{', '"progress":{"__proto__":{},')), [kind]), /unsupported/);
@@ -183,8 +190,11 @@ test("ten adapters: save/cancel/export/evict/import/choose/resume, host checks a
     for (const kind of ["catan", "bridge", "gomoku", "gomoku3", "xiangqi", "truth", "million", "coup", "poker", "pool"]) {
       let a = await app.client(kind);
       const duel = ["gomoku", "gomoku3", "xiangqi", "pool"].includes(kind);
-      await a.request({ type: "create", name: "Host", kind, difficulty: kind === "pool" ? "normal" : "easy", side: 0, ai: duel, seats: 3, maxPlayers: 3, capacity: 3, boards: 4 });
-      if (!duel) { await a.request({ type: "fillBots" }); await a.request({ type: "start" }); }
+      const lobby=await a.request({ type: "create", name: "Host", kind, difficulty: kind === "pool" ? "normal" : "easy", side: 0, ai: duel, seats: 3, maxPlayers: kind==="truth"?2:3, capacity: 3, boards: 4 });
+      if(kind==="truth"){
+        await (await app.client(kind)).request({type:"join",code:lobby.code,name:"Guest"});
+        await a.request({type:"start"});
+      }else if (!duel) { await a.request({ type: "fillBots" }); await a.request({ type: "start" }); }
       const liveBefore = a.messages.filter(m => m.type === "state").at(-1), exportOnly = await a.request({ type: "archiveExport" }, "archiveExported");
       assert.equal(exportOnly.archive.game, kind);
       assert.equal(a.messages.filter(m => m.type === "state").at(-1), liveBefore, `${kind}: saving must not broadcast or mutate room state`);

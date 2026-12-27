@@ -4,7 +4,7 @@ const retired=require("./retired-files.json");
 
 test("release keeps nine game entries and no retired game implementation",()=>{
   const html=fs.readFileSync(path.join(__dirname,"index.html"),"utf8"),cards=[...html.matchAll(/<a class="club-game [^"]+" href="([^"]+)"/g)].map(m=>m[1]);
-  assert.deepEqual(cards,["catan.html","bridge.html","duel.html?game=gomoku","duel.html?game=xiangqi","truth.html","million.html","coup.html","duel.html?game=gomoku3"]);assert.equal([...html.matchAll(/class="club-game /g)].length,9);assert.match(html,/<button class="club-game poker-game"[^>]+data-open-view="online"/);
+  assert.deepEqual(cards,["catan.html","bridge.html","duel.html?game=gomoku","duel.html?game=xiangqi","truth.html","million.html","coup.html","pool.html"]);assert.equal([...html.matchAll(/class="club-game /g)].length,9);assert.match(html,/<button class="club-game poker-game"[^>]+data-open-view="online"/);
   const nav = html.match(/<nav class="view-tabs"[\s\S]*?<\/nav>/)[0];
   assert.deepEqual([...nav.matchAll(/<a href="([^"]+)"/g)].map(m=>m[1]).sort(), cards.slice().sort());
   for(const file of retired)assert.equal(fs.existsSync(path.join(__dirname,file)),false,`${file} has been removed`);

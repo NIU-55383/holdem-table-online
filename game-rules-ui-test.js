@@ -28,7 +28,7 @@ async function main() {
       { game: "million-brute", url: "/million.html", button: '#createSettings [data-rules-section="brute-sharing"]', dialog: "#gameRulesDialog", title: "Millions of Dollars" },
       { game: "gomoku", url: "/duel.html?game=gomoku", button: "#rulesBtn", dialog: "#gameRulesDialog", title: "Gomoku Rules" },
       { game: "gomoku3", url: "/duel.html?game=gomoku3", button: "#rulesBtn", dialog: "#gameRulesDialog", title: "Three-player Gomoku Rules" },
-      { game: "pool", url: "/pool.html", button: "#rulesBtn", dialog: "#gameRulesDialog", title: "Heyball Rules" },
+      { game: "pool", url: "/pool.html", button: "#rulesBtn", dialog: "#gameRulesDialog", title: "Billiards Rules" },
       { game: "xiangqi", url: "/duel.html?game=xiangqi", button: "#rulesBtn", dialog: "#gameRulesDialog", title: "Xiangqi Rules" },
       { game: "bridge", url: "/bridge.html", button: "#rulesBtn", dialog: "#rulesDialog", title: "Bridge Rules" },
       { game: "catan", url: "/catan.html", button: "#helpButton", dialog: "#helpDialog", title: "Base Game Rules" },

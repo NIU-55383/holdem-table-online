@@ -47,7 +47,7 @@ function attachCoup(server) {
       type: "state", code: r.code, you, host: r.seats.findIndex((p) => p.token === r.host), capacity: r.capacity,
       seats: r.seats.map((p) => ({
         socialId: Social.publicId(p), name: p.name, position: p.position, avatar: p.avatar || null,
-        bot: Boolean(p.bot), vacant: Boolean(p.vacant), ready: Boolean(p.ready),
+        bot: Boolean(p.bot), vacant: Boolean(p.vacant), ready: !p.vacant && Boolean(p.bot || online(p)),
         connected: !p.vacant && Boolean(p.bot || online(p)), auto: Boolean(p.auto)
       })),
       control: control.snapshot(r, viewer), game: r.game ? E.publicGame(r.game, you) : null, chat: r.chat
@@ -92,7 +92,6 @@ function attachCoup(server) {
     r.timer.unref?.();
   }
   const openPosition = (r) => Array.from({ length: r.capacity }, (_, i) => i).find((i) => !r.seats.some((p) => p.position === i));
-  const unready = (r) => r.seats.forEach((p) => { p.ready = Boolean(p.bot); });
   function remapChat(r, before) {
     for (const message of r.chat) {
       const old = before[message.playerId];
@@ -107,7 +106,7 @@ function attachCoup(server) {
     r.seats[index].ws = null;
     control.elect(r, { immediate: explicit && r.host === session.token });
     if (explicit && !r.game) {
-      const before = [...r.seats]; r.seats.splice(index, 1); remapChat(r, before); unready(r);
+      const before = [...r.seats]; r.seats.splice(index, 1); remapChat(r, before);
     }
     if (explicit) session.room = "";
     if (!r.seats.some((p) => !p.bot && !p.vacant)) { stop(r); rooms.delete(r.code); }
@@ -118,8 +117,7 @@ function attachCoup(server) {
     const names = ["Laura", "Colin", "Emma", "Daniel", "Connie", "Alex", "Sophia", "James", "Zoey", "Gary", "Alison", "Anna"]
       .filter((name) => !r.seats.some((p) => p.name === name));
     r.seats.push({ token: crypto.randomUUID(), name: names[crypto.randomInt(names.length)], avatar: Avatar.randomBot(),
-      position: openPosition(r), bot: true, ready: true, auto: true, ws: null });
-    unready(r);
+      position: openPosition(r), bot: true, auto: true, ws: null });
   }
   wss.on("connection", (ws) => {
     let session;
@@ -153,7 +151,7 @@ function attachCoup(server) {
           if (avatar !== undefined) session.avatar = avatar;
           let code; do { code = "Q" + crypto.randomBytes(3).toString("hex").slice(0, 5).toUpperCase(); } while (rooms.has(code));
           const r = { code, host: session.token, capacity: size, game: null, generation: 0, chat: [], updated: Date.now(),
-            seats: [{ token: session.token, name, avatar: session.avatar || null, position: 0, bot: false, ready: false, auto: false, ws }] };
+            seats: [{ token: session.token, name, avatar: session.avatar || null, position: 0, bot: false, auto: false, ws }] };
           rooms.set(code, r); session.room = code; broadcast(r); return;
         }
         if (d.type === "join") {
@@ -165,9 +163,9 @@ function attachCoup(server) {
           if (avatar !== undefined) session.avatar = avatar;
           if (existing) { existing.ws = ws; if (avatar !== undefined) existing.avatar = avatar; }
           else {
-            const p = { token: session.token, name, avatar: session.avatar || null, position: openPosition(r), bot: false, ready: false, auto: false, ws };
+            const p = { token: session.token, name, avatar: session.avatar || null, position: openPosition(r), bot: false, auto: false, ws };
             const vacant = control.vacancy(r);
-            if (vacant >= 0) control.fill(r, vacant, p); else { r.seats.push(p); unready(r); }
+            if (vacant >= 0) control.fill(r, vacant, p); else r.seats.push(p);
           }
           session.room = r.code; broadcast(r); return;
         }
@@ -191,22 +189,21 @@ function attachCoup(server) {
             fail(!p.lastChat || Date.now() - p.lastChat >= 500, "发送太快 / Please slow down"); p.lastChat = Date.now(); addChat(r, you, text);
           }
         } else if (d.type === "ready") {
-          fail(!r.game, "已经开始 / Already started"); fail(typeof d.ready === "boolean", "准备状态无效 / Invalid ready state"); p.ready = d.ready;
+          fail(!r.game, "已经开始 / Already started"); fail(typeof d.ready === "boolean", "准备状态无效 / Invalid ready state");
         } else if (d.type === "settings") {
           host(); fail(!r.game, "已经开始 / Already started"); const size = capacity(d.capacity ?? r.capacity);
           fail(size >= r.seats.length && r.seats.every((seat) => seat.position < size), "已有座位超出人数上限 / Existing seats exceed capacity");
-          r.capacity = size; unready(r);
+          r.capacity = size;
         } else if (d.type === "addBot") { host(); addBot(r); }
         else if (d.type === "fillBots") { host(); fail(!r.game, "已经开始 / Already started"); while (r.seats.length < r.capacity) addBot(r); }
         else if (d.type === "removeBot") {
           host(); fail(!r.game, "已经开始 / Already started");
           const index = r.seats.findIndex((seat) => seat.bot && Social.publicId(seat) === d.target);
           fail(index >= 0, "座位已变化，请重新确认 / Seat changed; confirm again");
-          const before = [...r.seats]; r.seats.splice(index, 1); remapChat(r, before); unready(r);
+          const before = [...r.seats]; r.seats.splice(index, 1); remapChat(r, before);
         } else if (d.type === "start") {
           host(); fail(!r.game && r.seats.length >= 2, "至少需要 2 人 / At least 2 players are required");
           fail(r.seats.every((seat) => seat.bot || online(seat)), "请等待所有玩家上线 / Wait for everyone to connect");
-          fail(r.seats.every((seat) => seat === p || seat.bot || seat.ready), "请等待其他玩家准备 / Wait for the other players to be ready");
           const before = [...r.seats]; r.seats.sort((a, b) => a.position - b.position); remapChat(r, before);
           stop(r); r.game = E.createGame(r.seats.map((seat) => seat.name)); r.generation = (r.generation || 0) + 1;
           r.game.revision = Math.max(r.game.revision, (r.lastRevision ?? -1) + 1);
@@ -217,12 +214,12 @@ function attachCoup(server) {
             fail(r.game.phase !== "over", "本局已经结束 / Game already ended");
             stop(r); E.endGame(r.game);
           } else {
-            stop(r); r.lastRevision = r.game.revision; r.game = null; unready(r);
+            stop(r); r.lastRevision = r.game.revision; r.game = null;
             for (const seat of r.seats) seat.auto = Boolean(seat.bot);
           }
         } else if (d.type === "rematch") {
           host(); fail(r.game?.phase === "over", "本局尚未结束 / Finish this game first");
-          stop(r); r.game = null; unready(r); for (const seat of r.seats) seat.auto = Boolean(seat.bot);
+          stop(r); r.game = null; for (const seat of r.seats) seat.auto = Boolean(seat.bot);
         } else if (d.type === "action") {
           fail(r.game && r.game.phase !== "over", "游戏尚未开始或已结束 / Game is not in progress");
           const action = d.action; fail(action && typeof action === "object" && !Array.isArray(action), "行动无效 / Invalid action");

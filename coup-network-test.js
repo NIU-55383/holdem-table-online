@@ -48,7 +48,6 @@ async function humans(t, count = 3, overrides = {}) {
   await players[0].request({ type: "create", name: "Alice", capacity: count });
   const code = players[0].state.code;
   for (let i = 1; i < count; i++) await players[i].request({ type: "join", code, name: "Player " + i });
-  for (let i = 1; i < count; i++) await players[i].request({ type: "ready", ready: true });
   await players[0].request({ type: "start" }, (event) => event.type === "state" && event.game);
   await until(() => players.every((p) => p.state?.game));
   return { ...f, players, a: players[0], b: players[1], code, room: f.api.rooms.get(code) };
@@ -66,7 +65,7 @@ test("Coup adapter: 2–6 seats, lobby readiness, stable positions, normalized o
   await a.request({ type: "start" }, error);
   await a.request({ type: "addBot" }); const oldBot = a.state.seats[1]; assert.equal(oldBot.ready, true);
   await b.request({ type: "join", name: "Bob", code });
-  await a.request({ type: "start" }, error);
+  assert(b.state.seats.every(p=>p.ready));
   await b.request({ type: "settings", capacity: 3 }, error);
   await b.request({ type: "ready", ready: "true" }, error);
   await b.request({ type: "profile", target: a.state.seats[0].socialId, avatar: { kind: "emoji", value: "⭐" } });
@@ -79,7 +78,6 @@ test("Coup adapter: 2–6 seats, lobby readiness, stable positions, normalized o
   assert.equal(b.state.seats[1].position, 2); assert.equal(b.state.chat[0].playerId, 1);
   await a.request({ type: "settings", capacity: 2 }, error);
   await a.request({ type: "addBot" }); const bot = a.state.seats[2];
-  await b.request({ type: "ready", ready: true });
   await a.request({ type: "start" }, (e) => e.type === "state" && e.game);
   await until(() => b.state.game);
   assert.equal(b.state.you, 2); assert.equal(b.state.chat[0].playerId, 2);
@@ -296,10 +294,7 @@ test("Coup adapter: host ending and restarting require a fresh confirmation revi
   await a.request({ type: "restart", revision }, error);
   const endedRevision = room.game.revision;
   await a.request({ type: "restart", revision: endedRevision });
-  assert.equal(room.game, null); assert(a.state.seats.every(p => !p.ready && !p.auto));
-  await b.request({ type: "ready", ready: true });
-  await a.request({ type: "start" }, error);
-  await players[2].request({ type: "ready", ready: true });
+  assert.equal(room.game, null); assert(a.state.seats.every(p => p.ready && !p.auto));
   await a.request({ type: "start" }, (e) => e.type === "state" && e.game);
   assert(room.game.revision > endedRevision);
   await a.request({ type: "action", revision: endedRevision, action: income }, error);
@@ -319,6 +314,6 @@ test("Coup adapter: bots and voluntary auto-play complete a game and report the 
   assert.equal(a.state.game.winner, room.game.winner); assert.equal(room.game.players.filter((p) => !p.eliminated).length, 1);
   assert.equal(room.timer, null);
   const revision = room.game.revision;
-  await a.request({ type: "rematch" }); assert.equal(a.state.game, null); assert.equal(a.state.seats[0].ready, false);
+  await a.request({ type: "rematch" }); assert.equal(a.state.game, null); assert.equal(a.state.seats[0].ready, true);
   await a.request({ type: "start" }, (e) => e.type === "state" && e.game); assert(a.state.game.revision > revision);
 });

@@ -23,11 +23,52 @@ async function live(fn) {
   }
   try { await fn(client, duel); } finally { sockets.forEach(ws => ws.terminate()); server.close(); server.emit("close"); }
 }
-const create={type:"create",kind:"pool",difficulty:"normal",side:0,name:"Alice"};
+const create={type:"create",kind:"pool",difficulty:"normal",side:0,name:"Alice",perspective:"first",guide:"medium"};
+test("three-seat snooker supports two named bots, first-person saves and automatic play",()=>live(async client=>{
+  const a=await client();
+  await a.request({...create,players:3},"error");
+  const s=await a.request({...create,variant:"snooker",players:3,ai:true});
+  assert.equal(s.seats.length,3);assert.equal(new Set(s.seats.map(p=>p.name)).size,3);
+  assert(s.seats[1].bot&&s.seats[2].bot);
+  const save=await a.request({type:"archiveExport"},"archiveExported");
+  assert.equal(save.archive.config.variant,"snooker");
+  assert.equal(save.archive.positions.length,3);
+  const shot=await a.request({type:"move",rack:s.rack,revision:0,angle:0,power:.02,side:0,top:0,cue:s.game.balls[0]});
+  assert.deepEqual(shot.game.scores,[0,4,4]);
+  const bot=await a.next(m=>m.type==="state"&&m.game?.revision===2);
+  assert.equal(bot.game.history[1].id,1);
+}));
+test("two friends plus a bot can concede and rotate a three-player snooker frame",()=>live(async client=>{
+  const a=await client(),b=await client();
+  const {code}=await a.request({...create,variant:"snooker",players:3});
+  await b.request({type:"join",code,name:"Bob"});
+  const lobby=await a.request({type:"addBot"});
+  assert(lobby.seats[2].bot);
+  const s=await a.request({type:"start"});
+  assert.equal(s.game.scores.length,3);
+  const playing=await b.request({type:"resign"});
+  assert.equal(playing.game.phase,"playing");
+  const over=await a.request({type:"resign"});
+  assert.equal(over.game.winner,2);
+  const ask=await a.request({type:"request",action:"rematch"});
+  const next=await b.request({type:"respond",id:ask.pending.id,accept:true});
+  assert.deepEqual(next.game.scores,[0,0,0]);assert.equal(next.you,0);assert.equal(next.host,2);
+  assert.equal(next.seats[1].socialId,lobby.seats[2].socialId);
+}));
+test("only the creator sets perspective and guide length",()=>live(async client=>{
+  const h=await client(), b=await client();
+  await h.request({...create,guide:"invalid"},"error");
+  await h.request({...create,perspective:"invalid"},"error");
+  const {code}=await h.request(create);
+  const s=await b.request({type:"join",code,name:"Ben",guide:"full",perspective:"third"});
+  assert.equal(s.guide,"medium");assert.equal(s.perspective,"first");
+  const live=await h.request({type:"start",guide:"off"});
+  assert.equal(live.guide,"medium");
+}));
 async function start(client) {
   const host=await client(), guest=await client(), {code}=await host.request(create);
   await guest.request({type:"join",code,name:"Ben"});
-  await guest.request({type:"ready",ready:true});
+  assert(guest.state().seats.every(p=>p.ready));
   const s=await host.request({type:"start"});await guest.next(m=>m.game);
   assert.match(code,/^H/);assert.equal(s.game.type,"pool");assert(!s.control.idleAuto);
   return {host,guest,s};
@@ -71,6 +112,7 @@ test("download, choose new seats, resume, and use genuine bot auto-play",()=>liv
   const h=await client(), lobby=await h.request({type:"archiveImport",archive,name:"New host"},"archiveLobby");
   assert(lobby.seats.every(p=>p.vacant));assert.notEqual(lobby.code,s.code);
   const paused=await h.request({type:"archiveClaim",seat:1});
+  assert.equal(paused.guide,"medium");assert.equal(paused.perspective,"first");
   assert.equal(paused.host,1);assert(paused.control.paused);assert.deepEqual(paused.game,s.game);
   await h.request({type:"roomControl",action:"fillBot",target:paused.control.seats[0].id});
   const live=await h.request({type:"archiveContinue"});

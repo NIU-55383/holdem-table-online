@@ -104,15 +104,14 @@
     if(isThree())html("opponentTwo",playerStrip(others[1]));
     for(const [node,id] of [["opponent",other],["opponentTwo",others[1]],["you",me]]) { $(node).dataset.seat=id ?? ""; $(node).classList.toggle("active",g?.phase === "playing" && g.current === id); }
     $("status").classList.toggle("over",g?.phase === "over");
-    if (!g) $("status").textContent = state ? (isThree()?"等待三方准备 / Waiting for all three players":"等待双方准备 / Waiting for players") : titles[kind].join(" / ");
+    if (!g) $("status").textContent = state ? (state.seats.every(p=>p?.connected)?"等待房主开局 / Waiting for host":"等待玩家到齐 / Waiting for players") : titles[kind].join(" / ");
     else if (g.phase === "over") $("status").innerHTML = g.winner >= 0 ? `${esc(state.seats[g.winner].name)} 胜利 / ${esc(state.seats[g.winner].name)} wins<small>${esc(g.reason)}</small>` : `和棋 / Draw<small>${esc(g.reason)}</small>`;
     else $("status").textContent = `${!offline&&g.current === me ? "轮到你 / Your turn" : `${state.seats[g.current].name} ${state.thinking ? "思考中 / Thinking" : "的回合 / to move"}`}${g.check ? " · 将军 / Check" : ""}`;
     renderBoard();
     if (!state) { icons(); return; }
     $("roomCode").textContent = offline?"同设备 / Local":state.code; $("lobby").hidden = offline||Boolean(g);
-    $("lobbySeats").innerHTML = state.seats.map((p,id)=>`<div class="lobby-seat">${p ? UI.avatar(p,p.connected,"game-avatar",id===me) : dot(id)}<div>${p ? esc(p.name) : "空位 / Open seat"}<small>${sideLabel(id)} · ${p ? p.ready ? "已准备 / Ready" : "未准备 / Not ready" : "等待加入 / Waiting"}</small></div>${isThree()&&p?.bot&&state.host===me?`<button class="icon-button remove-lobby-bot" data-remove-bot="${esc(p.socialId)}" title="移除机器人 / Remove bot" aria-label="移除 ${esc(p.name)} / Remove ${esc(p.name)}"><i data-lucide="x"></i></button>`:""}</div>`).join("");
-    $("readyBtn").textContent = state.seats[me]?.ready ? "取消准备 / Unready" : "准备 / Ready";
-    $("startBtn").hidden = state.host !== me; $("startBtn").disabled = !state.seats.every((p)=>p?.ready && p.connected) || Boolean(state.pending);
+    $("lobbySeats").innerHTML = state.seats.map((p,id)=>`<div class="lobby-seat">${p ? UI.avatar(p,p.connected,"game-avatar",id===me) : dot(id)}<div>${p ? esc(p.name) : "空位 / Open seat"}<small>${sideLabel(id)} · ${p ? p.connected ? "在线 / Online" : "离线 / Offline" : "等待加入 / Waiting"}</small></div>${isThree()&&p?.bot&&state.host===me?`<button class="icon-button remove-lobby-bot" data-remove-bot="${esc(p.socialId)}" title="移除机器人 / Remove bot" aria-label="移除 ${esc(p.name)} / Remove ${esc(p.name)}"><i data-lucide="x"></i></button>`:""}</div>`).join("");
+    $("startBtn").hidden = state.host !== me; $("startBtn").disabled = !state.seats.every((p)=>p?.connected) || Boolean(state.pending);
     const allConnected = state.seats.length===seatCount() && state.seats.every(p=>p&&!p.vacant&&p.connected);
     const participant = offline || !g?.resigned?.includes(me);
     const eligibleUndo = isThree() ? Number.isInteger(g?.moves.at(-1)?.to) && (offline || g.moves.at(-1).side===me) : offline?g?.moves.length:g?.moves.some(m=>m.side===me);
@@ -180,7 +179,6 @@
   document.querySelectorAll('[name=mode]').forEach((r)=>r.onchange=()=>{const ai=r.value==="ai",local=r.value==="local";$("difficultyRow").hidden=!ai;$("secondNameRow").hidden=!local;$("thirdNameRow").hidden=!local||!isThree();$("joinForm").hidden=local;$("createLabel").textContent=ai||local?"开始对战 / Play":"创建房间 / Create room";if(!local&&offline&&!state){offline=false;connect();}});
   $("joinForm").onsubmit=(e)=>{e.preventDefault();const p=identity();if(p)send({type:"join",code:$("roomInput").value.trim().toUpperCase(),...p});};
   $("roomInput").value=params.get("room") || "";
-  $("readyBtn").onclick=()=>send({type:"ready",ready:!state.seats[state.you].ready});
   $("startBtn").onclick=()=>send({type:"start"});
   $("addBotBtn").onclick=()=>send({type:"addBot"});
   $("lobbySeats").onclick=e=>{const b=e.target.closest("[data-remove-bot]");if(!b||!state?.control)return;const target=b.dataset.removeBot,code=state.code,host=state.host,p=state.seats.find(p=>p?.socialId===target);if(!p)return;UI.confirmRemoval({name:p.name,started:false,valid:()=>state?.code===code&&state.host===host&&state.host===state.you&&!state.game&&state.seats.some(p=>p?.bot&&p.socialId===target),remove:()=>send({type:"removeBot",target})});};

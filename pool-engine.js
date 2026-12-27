@@ -1,27 +1,47 @@
 "use strict";
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./vendor/planck.min.js"));
-  else root.Pool = factory(root.planck);
-})(globalThis, function (P) {
+  const node=typeof module==="object" && module.exports;
+  const P=node?require("./vendor/planck.min.js"):root.planck;
+  const heyball=factory(P), snooker=factory(P,node?require("./pool-snooker"):root.createSnooker);
+  heyball.forGame=variant=>variant==="snooker"?snooker:heyball;
+  if(node)module.exports=heyball;else root.Pool=heyball;
+})(globalThis, function (P,createSnooker) {
   // Metres, seconds. The world uses decimetres to keep small contacts above solver slop.
-  const W = 2.54, H = 1.27, R = .028575, head = W / 4, scale = 10, dt = 1 / 300;
-  const pockets = [0, H].flatMap(y => [[0,y], [W/2,y], [W,y]]);
-  const cushions = [0,H].flatMap(y => [[.088,y,W/2-.061,y],[W/2+.061,y,W-.088,y]])
-    .concat([0,W].map(x => [x,.088,x,H-.088]));
+  const snooker=!!createSnooker, scale=10, dt=1/300;
+  const W=snooker?3.569:2.54, H=snooker?1.778:1.27, R=snooker?.02625:.028575;
+  const head=snooker?.737:W/4, mass=snooker?.142:.17;
+  // Clear width is measured between the curved jaws, not their centres.
+  const corner=snooker?.086:.084, middle=snooker?.09:.086, jaw=snooker?.036:.032;
+  const end=(corner+2*jaw)/Math.SQRT2-jaw, sideGap=middle/2+jaw;
+  const pockets = [0,H].flatMap(y => [[0,y], [W/2,y], [W,y]]);
+  const wells=pockets.map(([u,v])=>{
+    const mid=u===W/2, dx=mid?0:u?1:-1, dy=v?1:-1;
+    return {x:u+dx*.011,y:v+dy*(mid?.029:.011),r:(mid?middle:corner)/2,dx,dy};
+  });
+  const cushions = [0,H].flatMap(y => [[end,y,W/2-sideGap,y],[W/2+sideGap,y,W-end,y]])
+    .concat([0,W].map(x => [x,end,x,H-end])).map(([x,y,u,w])=>{
+      const dx=x===u?(x?jaw:-jaw):0,dy=y===w?(y?jaw:-jaw):0;
+      return [x+dx,y+dy,u+dx,w+dy];
+    });
+  const falling=(x,y)=>wells.some(p=>(x-p.x)**2+(y-p.y)**2<=p.r**2);
+  const guides=["off","short","medium","full"];
   const dist = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
   const group = n => n === 8 || !n ? null : n < 8 ? "solid" : "stripe";
   const other = g => g === "solid" ? "stripe" : "solid";
   const ensure = (ok, message="无效击球 / Invalid shot") => { if (!ok) throw Error(message); };
-  function createGame() {
+  const rules=createSnooker?.({W,H,R,head,ensure,dist,falling});
+  function createGame(count=2) {
+    if(snooker)return rules.createGame(count);
     const balls = [[head-.02,H/2]], order = [1,10,3,4,8,12,13,6,15,7,9,2,11,14,5];
     for (let i=0;i<5;i++) for (let j=0;j<=i;j++)
       balls[order.shift()] = [3*head + i*Math.sqrt(3)*(R+.00012), H/2+(2*j-i)*(R+.00012)];
     return {type:"pool", phase:"playing", current:0, balls, groups:[null,null], hand:"break", revision:0, winner:-1, reason:""};
   }
   function legalSpot(balls,p,hand) {
+    if(snooker)return rules.legalSpot(balls,p);
     return Array.isArray(p) && p.length===2 && p.every(Number.isFinite)
       && p[0]>=R && p[0]<=W-R && p[1]>=R && p[1]<=H-R && (hand==="free" || p[0]<head)
-      && pockets.every(q=>dist(p,q)>.075) && balls.every((q,i)=>!i || !q || dist(q,p)>2*R+.0001);
+      && !falling(...p) && balls.every((q,i)=>!i || !q || dist(q,p)>2*R+.0001);
   }
   function spot(balls, hand, origin) {
     for (let j=0;j<22;j++) for (const k of (j?[j,-j]:[0])) for (let i=0;i<45;i++)
@@ -32,25 +52,27 @@
     throw Error("无法置球 / No legal spot");
   }
   function targets(g) {
+    if(snooker)return rules.targets(g);
     const mine=g.groups[g.current];
     const list=g.balls.flatMap((p,i)=>p && group(i) && (!mine || mine===group(i)) ? [i] : []);
     return list.length ? list : [8];
   }
-  function simulate(balls, a) {
+  function simulate(balls, a, record=true) {
     const world = new P.World({gravity:P.Vec2(0,0),allowSleep:false});
     const v=(x,y)=>P.Vec2(x*scale,y*scale);
     const rail=world.createBody({userData:-1});
     for (const [x,y,u,w] of cushions) {
-      const dx=x===u ? (x ? .018 : -.018) : 0, dy=y===w ? (y ? .018 : -.018) : 0;
-      const mat={friction:.19,restitution:.82};
-      rail.createFixture(P.Box((Math.abs(u-x)/2+Math.abs(dx))*scale,(Math.abs(w-y)/2+Math.abs(dy))*scale,v((x+u)/2+dx,(y+w)/2+dy),0),mat);
-      for (const [cx,cy] of [[x,y],[u,w]]) rail.createFixture(P.Circle(v(cx+dx,cy+dy),.018*scale),mat);
+      const mat={friction:.18,restitution:.82};
+      const band=P.Box((x===u?jaw:(u-x)/2)*scale,(y===w?jaw:(w-y)/2)*scale,v((x+u)/2,(y+w)/2),0);
+      band.m_radius=0; // Keep polygon skin tangent to both rounded ends.
+      rail.createFixture(band,mat);
+      for (const [cx,cy] of [[x,y],[u,w]]) rail.createFixture(P.Circle(v(cx,cy),jaw*scale),mat);
     }
     const bodies=balls.map((p,i)=>{
       if (!p) return null;
       const b=world.createDynamicBody({position:v(...p),userData:i,bullet:true});
-      b.createFixture(P.Circle(R*scale),{density:.17/(Math.PI*(R*scale)**2),restitution:.95,friction:.04});
-      b.setMassData({mass:.17,center:P.Vec2(),I:.4*.17*(R*scale)**2});
+      b.createFixture(P.Circle(R*scale),{density:mass/(Math.PI*(R*scale)**2),restitution:.95,friction:.04});
+      b.setMassData({mass,center:P.Vec2(),I:.4*mass*(R*scale)**2});
       b.rollX=b.rollY=0;
       return b;
     });
@@ -62,7 +84,7 @@
     const rails=new Set(), potted=[], frames=[], sounds=[[0,"cue"]];
     let first=null, after=false, crossed=false, kitchen=false, tick=0;
     function sound(kind) {
-      if (tick-sounds.at(-1)[0]>=10 || kind==="pocket") sounds.push([tick,kind]);
+      if (record && (tick-sounds.at(-1)[0]>=10 || kind==="pocket")) sounds.push([tick,kind]);
     }
     world.on("pre-solve",c=>{
       const x=c.getFixtureA().getBody().getUserData(), y=c.getFixtureB().getBody().getUserData();
@@ -84,7 +106,7 @@
       }
     });
     const frame=()=>frames.push(bodies.map(b=>b ? [Math.round(b.getPosition().x*1000),Math.round(b.getPosition().y*1000),Math.round(b.getAngle()*100)] : null));
-    frame();
+    if(record)frame();
     for (tick=1;tick<=6000;tick++) {
       world.step(dt,12,5);
       let moving=false;
@@ -92,7 +114,7 @@
         const b=bodies[i]; if(!b) continue;
         const x=b.getPosition().x/scale,y=b.getPosition().y/scale;
         if (!i && x>=head) crossed=true;
-        if (x<0 || x>W || y<0 || y>H || pockets.some(([px,py])=>(x-px)**2+(y-py)**2 < (px===W/2?.049:.065)**2)) {
+        if (falling(x,y)) {
           potted.push(i); sound("pocket"); world.destroyBody(b); bodies[i]=null; continue;
         }
         // Cloth slip is v minus the rolling surface speed. A solid sphere has I = 2/5 m r².
@@ -111,13 +133,14 @@
         b.setAngularVelocity(Math.sign(omega)*Math.max(0,Math.abs(omega)-9*dt));
         if (Math.hypot(dx,dy)>.002 || slip>.005) moving=true;
       }
-      if (tick%6===0 || !moving) frame();
+      if (record && (tick%6===0 || !moving)) frame();
       if (!moving) break;
     }
     return {balls:bodies.map(b=>b?[b.getPosition().x/scale,b.getPosition().y/scale]:null),
-      first,after,kitchen,rails:rails.size,potted,frames,sounds,duration:(frames.length-1)*14};
+      first,after,kitchen,rails:rails.size,potted,frames,sounds,duration:record?(frames.length-1)*14:0};
   }
-  function settle(g,r) {
+  function settle(g,r,a) {
+    if(snooker)return rules.settle(g,r,a);
     const me=g.current, next=1-me, breaking=g.hand==="break", legal=targets(g), pots=r.potted.filter(n=>group(n));
     let foul="";
     if(r.potted.includes(0)) foul="白球落袋 / Scratch";
@@ -139,14 +162,16 @@
     if(foul) {
       g.hand=breaking?"kitchen":"free"; g.current=next;
       g.balls[0]=spot(g.balls,g.hand,head-.02);
-      g.reason=foul; return;
+      g.reason="犯规："+foul; return;
     }
     if(!breaking && !g.groups[me] && pots.length) {
       g.groups[me]=group(pots[0]); g.groups[next]=other(g.groups[me]);
     }
     const keep=breaking ? r.potted.length>0 : pots.some(n=>group(n)===g.groups[me]);
     if(!keep) g.current=next;
-    g.reason=breaking && r.potted.includes(8)?"黑八重置，继续击球 / 8 re-spotted, continue":keep?"进球，继续 / Continue":"换人 / Turn passes";
+    const result=pots.length ? "进球 "+pots.join("、")+" / Potted "+pots.join(", ") : "未进球 / No pot";
+    g.reason=breaking && r.potted.includes(8)?"黑八重置，继续击球 / 8 re-spotted, continue":
+      result+(keep?" · 继续 / Continue":" · 换人 / Turn passes");
   }
   function move(g,id,a) {
     ensure(g.phase==="playing" && g.current===id && a.revision===g.revision,"未轮到你或球局已更新 / Not your turn or stale shot");
@@ -156,33 +181,80 @@
       ensure(legalSpot(balls,a.cue,g.hand),"白球位置无效 / Invalid cue position");
       balls[0]=a.cue.slice();
     } else ensure(a.cue===undefined,"当前不可移球 / No ball in hand");
+    if(snooker)rules.check(g,a);
     const r=simulate(balls,a);
-    settle(g,r);
+    settle(g,r,a);
     return {frames:r.frames,sounds:r.sounds,duration:r.duration,revision:g.revision};
   }
   function bot(g) {
-    const cue=g.balls[0], options=[];
-    for (const i of targets(g)) {
+    const cue=g.balls[0], options=[], base={revision:g.revision,side:0,top:0,...(g.hand?{cue}:{})};
+    if(!snooker&&g.hand==="break")return {...base,power:.94,angle:0};
+    if(snooker&&!g.revision){
+      const cue=[head-.055,H/2+.213],p=g.balls[15];
+      return {...base,cue,angle:Math.atan2(p[1]+1.55*R-cue[1],p[0]-cue[0]),power:.54,top:.14};
+    }
+    const blocked=(s,t,skip)=>g.balls.some((b,j)=>{
+      if(!b||!j||j===skip)return false;
+      const dx=t[0]-s[0],dy=t[1]-s[1],u=Math.min(1,Math.max(0,((b[0]-s[0])*dx+(b[1]-s[1])*dy)/(dx*dx+dy*dy||1)));
+      return dist(b,[s[0]+u*dx,s[1]+u*dy])<2*R+.0004;
+    });
+    const legal=targets(g), choices=legal.slice();
+    if(snooker&&g.free)choices.push(...rules.colours.filter(i=>g.balls[i]&&!legal.includes(i)));
+    const nomination=i=>snooker&&(!g.on||!legal.includes(i))?{nominate:i}:{};
+    for(const i of choices){
       const p=g.balls[i];
-      for (const q of pockets) {
-        const d=dist(p,q), x=(q[0]-p[0])/d, y=(q[1]-p[1])/d, hit=[p[0]-2*R*x,p[1]-2*R*y];
+      for(const [k,q] of pockets.entries()){
+        const d=dist(p,q),x=(q[0]-p[0])/d,y=(q[1]-p[1])/d;
+        const hit=[p[0]-2*R*x,p[1]-2*R*y],from=dist(cue,hit);
         const a=Math.atan2(hit[1]-cue[1],hit[0]-cue[0]), align=Math.cos(a)*x+Math.sin(a)*y;
-        const blocked=(s,t)=>g.balls.some((b,j)=>{
-          if(!b || !j || j===i) return false;
-          const dx=t[0]-s[0],dy=t[1]-s[1],u=Math.min(1,Math.max(0,((b[0]-s[0])*dx+(b[1]-s[1])*dy)/(dx*dx+dy*dy)));
-          return dist(b,[s[0]+u*dx,s[1]+u*dy])<2*R;
-        });
-        const cost=d+dist(cue,hit)+3*(1-align)+(blocked(cue,hit)?10:0)+(blocked(p,q)?5:0);
-        options.push({cost,angle:align>.35?a:Math.atan2(p[1]-cue[1],p[0]-cue[0])});
+        if(align<.34||blocked(cue,hit,i)||blocked(p,q,i)||hit[0]<R||hit[1]<R||hit[0]>W-R||hit[1]>H-R)continue;
+        const entry=wells[k].dx?Math.abs(Math.abs(x)-Math.abs(y)):Math.abs(x);
+        const cost=d+.8*from+2.3*(1-align)+entry-(snooker&&g.on===0?(i-14)*.095:0);
+        options.push({cost,i,a,from,d,align});
       }
     }
-    return {revision:g.revision,side:0,top:0,power:g.hand==="break"?.94:.48,
-      angle:g.hand==="break"?0:options.sort((a,b)=>a.cost-b.cost)[0].angle,...(g.hand?{cue}:{})};
+    // Try several open lines using exactly the physics used for play. Prefer a next shot.
+    let best=null,score=Infinity;
+    for(const o of options.sort((a,b)=>a.cost-b.cost).slice(0,4)){
+      const power=Math.min(.72,.22+.056*o.from+.05*o.d+.21*(1-o.align));
+      const candidate={...base,angle:o.a,power,...nomination(o.i)};
+      const r=simulate(g.balls,candidate,false);
+      if(r.first!==o.i||!r.potted.includes(o.i)||r.potted.includes(0))continue;
+      const next=structuredClone(g);settle(next,r,candidate);
+      if(next.phase==="over"&&next.winner===g.current)return candidate;
+      if(next.current!==g.current||next.phase==="over")continue;
+      const leave=Math.min(...targets(next).map(n=>dist(next.balls[0],next.balls[n])));
+      if(score>o.cost+leave){best=candidate;score=o.cost+leave;}
+    }
+    if(!best){
+      const cost=n=>dist(cue,g.balls[n])+(blocked(cue,g.balls[n],n)?5:0);
+      const i=choices.sort((a,b)=>cost(a)-cost(b))[0],p=g.balls[i];
+      // Reflect the target in each cushion, then check actual rail throw and contact.
+      if(blocked(cue,p,i)){
+        const routes=[[2*R-p[0],p[1]],[2*(W-R)-p[0],p[1]],[p[0],2*R-p[1]],[p[0],2*(H-R)-p[1]]];
+        routes.sort((a,b)=>dist(cue,a)-dist(cue,b));
+        for(const q of routes){
+          const d=dist(cue,q);
+          const attempt={...base,angle:Math.atan2(q[1]-cue[1],q[0]-cue[0]),power:Math.min(.63,.31+.054*d),...nomination(i)};
+          const r=simulate(g.balls,attempt,false);
+          if(r.first!==i||r.potted.includes(0))continue;
+          const next=structuredClone(g);settle(next,r,attempt);
+          if(snooker?next.history.at(-1).foul:next.hand||next.phase==="over"&&next.winner!==g.current)continue;
+          best=attempt;break;
+        }
+      }
+      const cut=options[0];
+      best??={...base,angle:cut?.a??Math.atan2(p[1]-cue[1],p[0]-cue[0]),power:snooker?.46:.43,...nomination(cut?.i??i)};
+    }
+    best.angle+=(Math.random()-.5)*(Math.random()<.09?.021:.001);
+    return best;
   }
   function resign(g,id) {
+    if(snooker)return rules.resign(g,id);
     ensure(g.phase==="playing"); g.phase="over"; g.winner=1-id; g.reason="认输 / Resigned"; g.revision++;
   }
   function validate(g) {
+    if(snooker)return rules.validate(g);
     ensure(Object.keys(g).every(k=>["type","phase","current","balls","groups","hand","revision","winner","reason"].includes(k)));
     ensure(g.type==="pool" && [0,1].includes(g.current) && ["playing","over"].includes(g.phase) && Number.isInteger(g.revision) && g.revision>=0 && g.revision<=1e7);
     ensure(typeof g.reason==="string" && g.reason.length<180 && ["break","kitchen","free",""].includes(g.hand));
@@ -194,5 +266,5 @@
     else ensure(g.hand!=="break" || g.phase==="over");
     return g;
   }
-  return {W,H,R,head,pockets,cushions,createGame,group,targets,legalSpot,simulate,settle,move,bot,resign,validate};
+  return {...rules,snooker,W,H,R,head,guides,pockets,wells,jaw,cushions,createGame,group,targets,legalSpot,simulate,settle,move,bot,resign,validate};
 });

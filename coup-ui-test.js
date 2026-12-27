@@ -19,7 +19,7 @@ async function main() {
     const [ada,bob]=pages;
     await ada.locator('[data-rules-game="coup"]').first().click();await ada.locator("#gameRulesDialog").waitFor({state:"visible"});await ada.keyboard.press("Escape");
     await ada.selectOption("#capacity","2");await ada.click("#createBtn");await ada.locator("#room").waitFor({state:"visible"});
-    const code=await ada.locator("#roomCode").textContent();await bob.fill("#roomInput",code);await bob.locator("#joinForm button").click();await bob.locator("#room").waitFor({state:"visible"});await bob.click('[data-do="ready"]');await ada.locator('[data-do="start"]').click();
+    const code=await ada.locator("#roomCode").textContent();await bob.fill("#roomInput",code);await bob.locator("#joinForm button").click();await bob.locator("#room").waitFor({state:"visible"});await ada.locator('[data-do="start"]').click();
     for(const page of pages){await page.waitForFunction(()=>!!window.coupSnapshot?.game);assert.equal(await page.locator(".private-hand .role-card").count(),2);assert.equal(await page.locator(".coup-avatar").count(),2);assert.equal(await page.locator('.presence-dot[data-connected="true"]').count(),2);assert.equal(await page.locator(".mini-card.back").count(),2);}
     await ada.evaluate(()=>{window.keptAvatar=document.querySelector(".coup-avatar");});
     await ada.click('[data-action="income"]');await ada.click('[data-do="confirm-action"]');await ada.waitForFunction(()=>window.coupSnapshot.game.current===1);
@@ -61,7 +61,7 @@ async function main() {
     assert.equal(await ada.evaluate(()=>window.sent.filter(m=>m.type==='removeBot').length),0);
     await remove.click();await ada.click('[data-room-action="confirmKick"]');await ada.click('[data-room-action="executeKick"]');await ada.waitForFunction(()=>window.coupSnapshot.seats.length===5);
     assert.equal(await ada.evaluate(()=>window.sent.filter(m=>m.type==='removeBot').length),1);
-    await ada.click('[data-do="fillBots"]');await ada.waitForFunction(()=>window.coupSnapshot.seats.length===6);await bob.click('[data-do="ready"]');await ada.click('[data-do="start"]');await ada.waitForFunction(()=>window.coupSnapshot.game?.players.length===6);
+    await ada.click('[data-do="fillBots"]');await ada.waitForFunction(()=>window.coupSnapshot.seats.length===6);assert.equal(await bob.locator('[data-do="ready"]').count(),0);await ada.click('[data-do="start"]');await ada.waitForFunction(()=>window.coupSnapshot.game?.players.length===6);
     assert.equal(await ada.locator('.coup-avatar').count(),6);
     for(const [width,height] of [[1440,1000],[390,844],[320,740],[740,320]]){
       await ada.setViewportSize({width,height});await ada.waitForTimeout(40);

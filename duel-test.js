@@ -62,7 +62,7 @@ async function live(fn) {
 test("Online: ready, host on second side, legal synchronized moves, undo consent, reconnect, draw and rematch",{timeout:20000},()=>live(async(client)=>{
   const a=await client();a.send({type:"create",kind:"xiangqi",difficulty:"normal",side:1,name:"Connie",avatar:{kind:"emoji",value:"😀"}});const created=await a.next(m=>m.code);
   const b=await client();b.send({type:"join",code:created.code,name:"Gary"});await b.next(m=>m.code);
-  a.send({type:"start"});await a.next(m=>m.type==="error");b.send({type:"ready",ready:true});await a.next(m=>m.seats?.every(p=>p?.ready));a.send({type:"start"});const begun=await a.next(m=>m.game);assert.equal(begun.you,1);assert.equal(begun.host,1);assert.equal(begun.game.current,0);
+  a.send({type:"start"});const begun=await a.next(m=>m.game);assert.equal(begun.you,1);assert.equal(begun.host,1);assert.equal(begun.game.current,0);
   a.send({type:"move",revision:0,from:0,to:9});await a.next(m=>m.type==="error"&&/turn/.test(m.message));
   const m=begun.game.legal[0];b.send({type:"move",revision:0,...m});const one=await a.next(m=>m.game?.revision===1);assert.equal(one.game.moves.length,1);
   a.send({type:"profile",avatar:null,side:0});const profile=await b.next(m=>m.game?.revision===1&&m.seats[1].avatar===null);assert.equal(profile.seats[0].avatar,null);

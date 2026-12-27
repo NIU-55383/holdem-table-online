@@ -16,7 +16,7 @@ async function main() {
     fs.mkdirSync(out, { recursive: true });
     async function table(width,height){
       const page=await browser.newPage({viewport:{width,height},hasTouch:width<600});
-      page.setDefaultTimeout(10000);
+      page.setDefaultTimeout(20000);
       page.on("pageerror",e=>{errors.push(e.message);console.error(e);});
       page.on("console",m=>{if(m.type()==="error")console.error(m.text());});
       page.on("response",r=>{if(r.status()>=400)console.error(r.status(),r.url());});
@@ -39,6 +39,15 @@ async function main() {
         return {green,bright,checksum,overflow:document.documentElement.scrollWidth-innerWidth};
       });
     }
+    async function pull(p,abort=false){
+      const box=await p.locator("#power").boundingBox(), y=box.y+box.height/2;
+      await p.mouse.move(box.x+9,y);await p.mouse.down();
+      await p.mouse.move(box.x+box.width*.89,y,{steps:4});
+      assert(Number(await p.inputValue("#power"))>70);
+      if(abort){const b=await p.locator("#cancelShot").boundingBox();await p.mouse.move(b.x+10,b.y+10);}
+      await p.mouse.up();
+      assert.equal(await p.inputValue("#power"),"0");
+    }
     const home=await browser.newPage();
     await home.goto(base+"/index.html");
     assert.equal(await home.locator('a.club-game[href*="gomoku"]').count(),1);
@@ -50,17 +59,28 @@ async function main() {
     for(const [width,height] of [[1440,900],[390,844]]){
       const p=await table(width,height);
       const screenshot=name=>p.screenshot({path:path.join(out,"pool-"+width+"-"+name+".png"),fullPage:true});
+      await p.click("#startLocal");
       await screenshot("top");
       const a=await pixels(p);console.log(width,"Top",a);assert(a.green>500 && a.bright>20 && a.overflow<=1);
-      await p.click("#plus");const degree=await p.inputValue("#power");
-      await p.locator("#power").fill("77");
+      assert.equal(await p.locator("#shoot,#ready").count(),0);
+      await pull(p,true);
+      assert(await p.isEnabled("#power"));
+      await p.click("#mode");await p.click("#first");await p.selectOption("#guide","medium");
+      await p.click("#startLocal");await p.click("#plus");
       await p.locator("#spot").click({position:{x:20,y:19}});
       assert.notEqual(await p.textContent("#spinText"),"中杆");
       const aim=await p.textContent("#degree");
-      await p.click("#first");await screenshot("first");
+      await screenshot("first");
       const b=await pixels(p);console.log(width,"First",b);
       assert(b.checksum!==a.checksum && b.green>500 && b.bright>20 && b.overflow<=1);
-      assert.equal(await p.inputValue("#power"),"77");assert.equal(await p.textContent("#degree"),aim);
+      const canvas=await p.locator("#table").boundingBox(), x=canvas.x+100;
+      await p.mouse.move(x,canvas.y+220);await p.mouse.down();
+      await p.mouse.move(x,canvas.y+60,{steps:3});const high=await pixels(p);
+      await p.mouse.move(x,canvas.y+10);await p.mouse.up();
+      assert.equal((await pixels(p)).checksum,high.checksum);assert.notEqual(b.checksum,high.checksum);
+      await p.mouse.wheel(0,-240);await p.waitForTimeout(150);
+      assert.notEqual((await pixels(p)).checksum,high.checksum);
+      assert.equal(await p.textContent("#degree"),aim);
       await p.click("#place");await p.locator("#table").click();
       assert.equal(await p.getAttribute("#place","aria-pressed"),"true");
       await p.click("#place");await p.click("#resetSpin");await p.click("#minus");
@@ -75,14 +95,12 @@ async function main() {
           await cdp.send("Input.dispatchTouchEvent",{type,touchPoints:type==="touchEnd"?[]:[{x:rect.x+160+dx,y:rect.y+100}]});
         }
         await p.waitForFunction(()=>Math.abs(parseFloat(document.querySelector("#degree").value))>1);
-        await p.reload();await p.waitForSelector("#degree:not(:empty)");await p.click("#first");
+        await p.reload();await p.waitForSelector("#degree:not(:empty)");
       }
-      await p.locator("#power").fill(degree);
-      if(width>600)await p.click("#above");
       const before=await pixels(p);
-      await p.click("#shoot");await p.waitForTimeout(420);
+      await pull(p);await p.waitForTimeout(450);await screenshot("watch");
       assert.notEqual((await pixels(p)).checksum,before.checksum);
-      await p.waitForFunction(()=>!document.querySelector("#shoot").disabled);
+      await p.waitForSelector("#power:enabled");
       await screenshot("after");
       const last=await p.textContent("#outcome");assert(last.length>0);
       await p.reload();await p.waitForSelector("#degree:not(:empty)");assert.equal(await p.textContent("#outcome"),last);
@@ -92,26 +110,60 @@ async function main() {
       if(width<600){await p.setViewportSize({width:844,height:390});await screenshot("landscape");assert((await pixels(p)).overflow<=1);}
       await p.close();
     }
+    for(const [width,height] of [[1440,900],[390,844]]){
+      const p=await table(width,height);
+      const snap=name=>p.screenshot({path:path.join(out,"pool-"+width+"-snooker-"+name+".png"),fullPage:true});
+      await p.click("#snooker");await p.click("#three");await snap("setup");
+      await p.click("#startLocal");
+      assert.equal(await p.locator(".points").count(),3);
+      assert.match(await p.textContent("#ballOn"),/Red/);
+      const top=await pixels(p);assert(top.green>500&&top.overflow<=1);await snap("top");
+      await p.click("#mode");await p.click("#first");await p.click("#startLocal");
+      await p.waitForTimeout(300);const first=await pixels(p);await snap("first");
+      assert(first.green>500&&first.overflow<=1&&first.checksum!==top.checksum);
+      await p.focus("#power");await p.keyboard.press("ArrowRight");await p.keyboard.press("Enter");
+      await p.waitForSelector("#again:visible");await snap("foul");
+      await p.click("#scores");
+      assert.equal(await p.locator("#history tbody td").count(),4);
+      assert.equal(await p.locator("#history tbody td").nth(2).textContent(),"+4");
+      assert.equal(await p.locator("#history tbody td").nth(1).textContent(),"+0");
+      assert.equal(await p.locator("#history tbody td").nth(3).textContent(),"+4");
+      assert.match(await p.locator("#history .penalty").first().textContent(),/罚 4/);
+      assert.deepEqual(await p.locator("#history thead tr:last-child th").allTextContents(),["总分 / Total","0","4","4"]);
+      await snap("scores");await p.keyboard.press("Escape");
+      await p.click("#again");await p.reload();await p.waitForSelector("#snookerBar:visible");
+      assert.equal(await p.locator(".points").count(),3);
+      await p.click("#mode");await p.click("#practice");await p.click("#startAI");
+      await p.waitForSelector("#setup:not([open])",{state:"attached"});
+      await p.waitForFunction(()=>document.querySelector("#player2").textContent.includes("AI"));
+      assert.equal(await p.locator(".points").count(),3);
+      assert.equal(await p.locator(".scoreboard .player strong").filter({hasText:"AI"}).count(),2);
+      await snap("ai");
+      await p.click("#mode");
+      assert(!await p.isVisible("#first"));assert(!await p.isVisible("#guide"));
+      await p.close();
+    }
     const a=await table(1280,800), b=await table(390,844);
-    for(const p of [a,b]){await p.click("#mode");await p.click("#online");}
+    for(const p of [a,b])await p.click("#online");
+    await a.selectOption("#guide","off");
     await a.fill("#name","Alice");await a.click("#create");await a.waitForSelector("#copy");
     const code=(await a.textContent("#copy")).trim();assert.match(code,/^H[A-F0-9]{5}$/);
     await a.click("#addBot");await a.click("#roster [data-social-target]");
     await a.click(".reaction-menu [data-reaction]");
     await a.waitForSelector(".avatar-reaction");
-    await a.click("#removeBot");await a.click('[data-room-action="confirmKick"]');await a.click('[data-room-action="executeKick"]');
+    await a.click("[data-remove]");await a.click('[data-room-action="confirmKick"]');await a.click('[data-room-action="executeKick"]');
     await a.waitForSelector("#addBot");
-    await b.fill("#name","Ben");await b.fill("#code",code);await b.click("#join button");await b.click("#ready");await a.click("#start");
+    await b.fill("#name","Ben");await b.fill("#code",code);await b.click("#join button");await b.waitForSelector("#roomView:text('Off')");await a.click("#start");
     await a.waitForSelector("#setup",{state:"hidden"});await b.waitForSelector("#setup",{state:"hidden"});
-    await b.click("#first");assert(await b.isDisabled("#shoot"));
-    await a.click("#shoot");await b.waitForSelector("#turn:text('In play')");
+    assert(await b.isDisabled("#power"));
+    await pull(a);await b.waitForSelector("#turn:text('In play')");
     await a.waitForSelector("#outcome:not(:empty)");await b.waitForSelector("#outcome:not(:empty)");
     assert.equal(await a.textContent("#turn"),await b.textContent("#turn"));
     assert.equal(await a.textContent("#outcome"),await b.textContent("#outcome"));
-    assert.notEqual(await a.isDisabled("#shoot"),await b.isDisabled("#shoot"));
+    assert.notEqual(await a.isDisabled("#power"),await b.isDisabled("#power"));
     await b.screenshot({path:path.join(out,"pool-online.png"),fullPage:true});
     await a.click("#resign");await a.click("#yes");await b.waitForSelector("#turn:text('Ben')");
-    await a.click("#rematch");await b.click("#yes");await b.waitForSelector("#shoot:enabled");
+    await a.click("#rematch");await b.click("#yes");await b.waitForSelector("#power:enabled");
     assert.deepEqual(errors,[]);console.log("Pool UI passed");
   } catch(e){console.error(logs);throw e;} finally{await browser?.close();child.kill();}
 }

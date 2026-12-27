@@ -1,29 +1,42 @@
 "use strict";
 (() => {
-  const $ = id => document.getElementById(id), UI = BoardGameUI, E = Pool;
-  const view = createPoolView($("table")), uid = () => crypto.getRandomValues(new Uint32Array(4)).join("-");
+  const $ = id => document.getElementById(id), UI = BoardGameUI;
+  const uid = () => crypto.getRandomValues(new Uint32Array(4)).join("-");
+  let variant="heyball", players=2, E, view;
+  function useTable(which){
+    const engine=Pool.forGame(which);
+    if(E===engine)return;
+    E=engine;
+    view?.dispose();
+    view=createPoolView($("table"),E);
+  }
   const localKey = "boardclub-pool-local", tokenKey = "boardclub-pool-session";
   const esc = s => String(s ?? "").replace(/[&<>"']/g,c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
   $("name").value = localStorage.getItem("boardclub-name") || "玩家一";
   $("guest").value = "玩家二";
-  function localState(seats) {
-    return {local:true,code:"local-"+uid(),host:0,you:0,chat:[],game:E.createGame(),
-      seats:seats || [$("name").value.trim() || "玩家一",$("guest").value.trim() || "玩家二"].map((name,i)=>({
+  let selected="third", eyeHeight=.245, zoom=1, focus=null, pull=null;
+  const guideLabels={off:"关闭 / Off", short:"短 / Short", medium:"中 / Medium", full:"全长 / Full"};
+  function localState(seats,perspective=selected,guide=$("guide").value,kind=variant) {
+    const names=[$("name").value.trim()||"玩家一",$("guest").value.trim()||"玩家二",$("guest3").value.trim()||"玩家三"];
+    return {local:true,perspective,guide,variant:kind,code:"local-"+uid(),host:0,you:0,chat:[],game:Pool.forGame(kind).createGame(seats?.length||players),
+      seats:seats || names.slice(0,players).map((name,i)=>({
         name,connected:true,socialId:uid(),avatar:i?null:UI.getAvatar()
       }))};
   }
   function restore() {
     try {
       const data=JSON.parse(sessionStorage.getItem(localKey));
-      if(data?.local && data.seats.length===2 && E.validate(data.game)) return data;
+      if(data?.local && Pool.forGame(data.variant).validate(data.game)&&data.seats.length===(data.game.scores?.length||2))
+        return {variant:"heyball",guide:"full",perspective:"third",...data};
     } catch {}
-    return localState();
+    return {...localState(),game:null};
   }
   let state=restore(), ws, connected=false, waiting=false, lastReaction=0, toastTimer;
-  let angle=0, side=0, top=0, first=false, placing=false, cue, replay=null, until=0, rollTimer;
+  useTable(state.variant);
+  let angle=0, side=0, top=0, placing=false, cue, replay=null, until=0, rollTimer;
   const game=()=>state.game;
   function persist() {
-    if(state.local) try {sessionStorage.setItem(localKey,JSON.stringify(state));} catch {}
+    if(state.local) try {if(game())sessionStorage.setItem(localKey,JSON.stringify(state));else sessionStorage.removeItem(localKey);} catch {}
   }
   function notify(message) {
     if($("setup").open) { $("error").textContent=message; return; }
@@ -36,10 +49,34 @@
     $("no").onclick=()=>{ $("confirm").close(); action(false); };
     if(!$("confirm").open) $("confirm").showModal();
   }
+  const bgm=new Audio("pool-lounge.mp3");
+  bgm.loop=true;
+  let musicOn=localStorage.getItem("pool-music")!=="off", unlocked=false, hitBuffer;
+  fetch("pool-hits.mp3").then(r=>r.arrayBuffer()).then(bytes=>
+    new OfflineAudioContext(1,1,44100).decodeAudioData(bytes)).then(b=>hitBuffer=b).catch(()=>null);
+  const clips={cue:[.552,.117,1.7,3],clack:[.702,.151,1,1.15],rail:[5.622,.19,.72,1.4],pocket:[.88,.30,.75,3]};
+  function syncMusic(){
+    $("music").setAttribute("aria-pressed",String(musicOn));
+    bgm.volume=.32*audio.volume;
+    if(unlocked&&musicOn&&!audio.muted&&game()&&!document.hidden){
+      if(bgm.paused)bgm.play().catch(()=>{});
+    }else bgm.pause();
+  }
+  $("music").onclick=()=>{musicOn=!musicOn;localStorage.setItem("pool-music",musicOn?"on":"off");syncMusic();};
+  document.addEventListener("visibilitychange",syncMusic);
   const audio=BoardGameAudio.create({
     sounds:{...BoardGameAudio.durations,cue:.09,rail:.09,clack:.07,pocket:.15},
     render(ctx,dest,kind) {
       if(Object.hasOwn(BoardGameAudio.durations,kind)) return BoardGameAudio.synthesize(ctx,dest,kind);
+      if(hitBuffer){
+        const [offset,length,rate,level]=clips[kind], src=ctx.createBufferSource(), gain=ctx.createGain();
+        src.buffer=hitBuffer;src.playbackRate.value=rate;
+        const duration=length/rate;
+        gain.gain.value=level;gain.gain.setValueAtTime(level,ctx.currentTime+duration*.72);
+        gain.gain.linearRampToValueAtTime(0,ctx.currentTime+duration);
+        src.connect(gain);gain.connect(dest);src.start(0,offset,length);
+        return {duration,stop(){src.stop();src.disconnect();gain.disconnect();}};
+      }
       const osc=ctx.createOscillator(), gain=ctx.createGain(), t=ctx.currentTime;
       const f={cue:740,rail:190,clack:1400,pocket:280}[kind], duration=kind==="pocket"?.15:.07;
       osc.type="triangle"; osc.frequency.setValueAtTime(f,t); osc.frequency.exponentialRampToValueAtTime(.23*f,t+duration);
@@ -48,8 +85,9 @@
       return {duration,stop(){osc.disconnect();gain.disconnect();}};
     }
   });
-  for(const type of ["pointerdown","keydown"]) document.addEventListener(type,()=>audio.unlock(),true);
+  for(const type of ["pointerdown","keydown"]) document.addEventListener(type,()=>{audio.unlock();unlocked=true;syncMusic();},true);
   function soundIcon() {
+    syncMusic();
     $("sound").innerHTML='<i data-lucide="'+(audio.muted?"volume-x":"volume-2")+'"></i>';
     $("sound").setAttribute("aria-pressed",String(!audio.muted)); lucide.createIcons();
   }
@@ -57,9 +95,9 @@
   const social=UI.mountInteractions(()=>({code:state.code,players:state.seats,you:state.seats[state.you]?.socialId,connected:state.local||connected}),send,{audio,onSoundChange:soundIcon});
   const management=UI.mountRoomControl(()=>state.local?null:state.control,send,()=>$("management"));
   const archives=BoardGameArchives.mount({game:"pool",send,name:()=>$("name").value,anchor:$("archive"),
-    view:()=>state.local?{code:state.code,host:"local",you:"local",started:!replay,seats:state.seats}:state.control,
-    local:{active:()=>!!state.local,snapshot:()=>({format:"boardclub-save",version:1,game:"pool",savedAt:new Date().toISOString(),positions:[0,1],config:{},progress:game()}),
-      finish:()=>{setState(localState());$("mode").click();}}});
+    view:()=>state.local?{code:state.code,host:"local",you:"local",started:!!game()&&!replay,seats:state.seats}:state.control,
+    local:{active:()=>!!state.local,snapshot:()=>({format:"boardclub-save",version:1,game:"pool",savedAt:new Date().toISOString(),positions:state.seats.map((_,i)=>i),config:{variant:state.variant,perspective:state.perspective,guide:state.guide},progress:game()}),
+      finish:()=>setState({...localState(),game:null})}});
   function send(data) {
     if(state.local && data.type==="reaction"){
       const from=state.seats[state.you],to=state.seats.find(p=>p.socialId===data.target);
@@ -109,7 +147,9 @@
     const revision=game()?.revision!==next.game?.revision;
     const oldRequest=state.pending?.id;
     if(change || revision || oldRequest!==next.pending?.id) $("confirm").close();
-    if(change){ replay=null; $("setup").close(); $("chat").close(); }
+    if(change){ replay=null;eyeHeight=.245;zoom=1;focus=null; $("setup").close(); $("chat").close(); }
+    if(change)$("ledger").close();
+    useTable(next.variant);
     state=next;waiting=false;persist();
     if(!game() && change) openSetup();
     if(game() && change) $("setup").close();
@@ -129,33 +169,61 @@
   const busy=()=>!!replay || waiting || performance.now()<until;
   const canPlay=()=>!busy() && game()?.phase==="playing" && !state.control?.paused && !state.pending &&
     (state.local || (connected && game().current===state.you && !state.seats[state.you]?.auto));
+  function closest(g){
+    const d=i=>Math.hypot(g.balls[i][0]-cue[0],g.balls[i][1]-cue[1]);
+    return E.targets(g).sort((a,b)=>d(a)-d(b))[0];
+  }
   function resetShot() {
-    placing=false;side=top=0; cue=game()?.balls[0];
+    clearPull();placing=false;side=top=0; cue=game()?.balls[0];
     angle=0;
     const g=game();
     if(g?.phase==="playing" && g.hand!=="break"){
-      const distance=p=>Math.hypot(p[0]-cue[0],p[1]-cue[1]);
-      const nearest=E.targets(g).map(i=>g.balls[i]).sort((a,b)=>distance(a)-distance(b))[0];
+      const nearest=E.snooker&&!g.revision?[g.balls[15][0],g.balls[15][1]+1.55*E.R]:g.balls[closest(g)];
       angle=Math.atan2(nearest[1]-cue[1],nearest[0]-cue[0]);
     }
-    $("power").value=game()?.hand==="break"?92:48;
+    focus=null;
+    if(state.perspective!=="first")zoom=1;
   }
   function draw() {
     const positions=replay?.positions || (game() || E.createGame()).balls.slice();
     if(!replay && cue) positions[0]=cue;
-    view.draw({positions,angle,side,top,first:first&&!placing,power:Number($("power").value)/100,
+    view.draw({positions,angle,side,top,first:state.perspective==="first"&&!placing,
+      eyeHeight,zoom:placing?1:zoom,focus,guide:state.guide,lift:replay?.lift||0,power:Number($("power").value)/100,
       moving:!!replay,origin:replay?.origin,showAim:canPlay()&&!placing});
   }
-  function play(data) {
+  function play(data,before=game()) {
     const {frames,duration,sounds}=data, origin=frames[0][0].slice(0,2).map(x=>x/10000);
-    const shot=replay={origin}, start=performance.now();
+    clearPull();
+    const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const shot=replay={origin,before}, start=performance.now();
+    const drops=[];
+    frames[0].forEach((p,i)=>{
+      if(!p||frames.at(-1)[i])return;
+      const n=frames.findIndex(frame=>!frame[i]);
+      const [x,y]=frames[n-1][i].map(v=>v/10000);
+      const d=w=>Math.hypot(w.x-x,w.y-y);
+      const well=E.wells.reduce((a,b)=>d(a)<d(b)?a:b);
+      drops.push({i,n,x,y,well});
+    });
     if(frames[1]?.[0]) angle=Math.atan2(frames[1][0][1]-frames[0][0][1],frames[1][0][0]-frames[0][0][0]);
     placing=false;let index=0;
     function frame(){
       if(replay!==shot)return;
       const elapsed=performance.now()-start;
-      if(elapsed>=duration){
+      const returnTime=reduced?0:440;
+      if(elapsed>=duration+returnTime){
         replay=null;resetShot();render();return;
+      }
+      const t=Math.min(1,elapsed/Math.min(400,duration*.65));
+      shot.lift=reduced?1:t*t*(3-2*t);
+      if(elapsed>=duration){
+        if(!shot.returning){
+          shot.returning=true; resetShot();
+          shot.positions=game().balls;shot.origin=cue;
+        }
+        const f=(elapsed-duration)/returnTime;
+        shot.lift=1-f*f*(3-2*f);
+        draw();requestAnimationFrame(frame);return;
       }
       const pos=elapsed/duration*(frames.length-1), n=Math.floor(pos), f=pos-n;
       shot.positions=frames[n].map((a,i)=>{
@@ -163,6 +231,10 @@
         const b=frames[n+1][i]||a;
         return a.map((x,k)=>(x+(b[k]-x)*f)/(k===2?100:10000));
       });
+      for(const {i,n,x,y,well} of drops){
+        const f=(pos-n+1)/8;
+        if(f>=0&&f<=1)shot.positions[i]=[x+(well.x-x)*f,y+(well.y-y)*f,0,f];
+      }
       while(index<sounds.length && sounds[index][0]<=pos*6){
         const [tick,kind]=sounds[index++]; if(pos*6-tick<22)audio.play(kind);
       }
@@ -171,28 +243,36 @@
     frame();render();
   }
   function shoot(){
-    if(!canPlay()||placing)return;
+    if(!canPlay()||placing||!Number($("power").value))return;
     const g=game(), data={type:"move",rack:state.rack,revision:g.revision,angle,side,top,power:Number($("power").value)/100,...(g.hand?{cue}:{})};
+    if(E.snooker&&!$("nominate").hidden&&$("nominate").value)data.nominate=Number($("nominate").value);
+    clearPull();
     if(!state.local){waiting=send(data);render();return;}
     try {
-      const shot=E.move(g,g.current,data);state.you=g.current;persist();play(shot);
-    } catch(error){notify(error.message);}
+      const before={...g,history:g.history?.slice()};
+      const shot=E.move(g,g.current,data);state.you=g.current;persist();play(shot,before);
+    } catch(error){notify(error.message);controls();}
   }
   function controls() {
-    $("above").setAttribute("aria-pressed",String(!first||placing));
-    $("first").setAttribute("aria-pressed",String(first&&!placing));
+    $("above").setAttribute("aria-pressed",String(selected==="third"));
+    $("first").setAttribute("aria-pressed",String(selected==="first"));
+    $("perspective").textContent=state.perspective==="first"?"第一人称 / First person":"第三人称 / Top view";
     $("place").setAttribute("aria-pressed",String(placing));
     $("place").querySelector("span").textContent=placing?"取消摆球 / Cancel":"摆白球 / Place cue";
     $("degree").value=(angle*180/Math.PI).toFixed(2)+"°";
     $("dial").setAttribute("aria-valuenow",(angle*180/Math.PI).toFixed(2));
     $("dial").style.backgroundPosition=(angle*1600)+"px center";
+    if(!canPlay()||placing)clearPull();
     $("powerText").value=$("power").value+"%";
+    $("power").style.setProperty("--pull",$("powerText").value);
+    $("cancelShot").disabled=!pull&&!Number($("power").value);
     const dot=$("spot").querySelector("i");
     dot.style.left=(50+side*40)+"%";dot.style.top=(50-top*40)+"%";
     $("spinText").textContent=(side<-.06?"左":side>.06?"右":"")+(top<-.06?"低杆":top>.06?"高杆":Math.abs(side)>.06?"塞":"中杆");
     const enabled=canPlay();
-    for(const id of ["minus","plus","power","spot","resetSpin","shoot"])$(id).disabled=!enabled||placing;
-    $("place").disabled=!enabled||!game()?.hand;
+    for(const id of ["minus","plus","power","spot","resetSpin"])$(id).disabled=!enabled||placing||(!!pull&&id!=="power");
+    $("place").disabled=!!pull||!enabled||!game()?.hand;
+    $("nominate").disabled=$("again").disabled=!!pull;
     draw();
   }
   function player(id,lobby=false) {
@@ -200,48 +280,128 @@
     if(!p || p.vacant)return '<small>空位 / Open seat</small>';
     const own=state.you===id, live=state.local||p.connected&&(connected||!own);
     let text=live?"在线 / Online":"离线 / Offline";
-    if(lobby && !game())text+=p.ready?" · 已准备 / Ready":" · 未准备 / Not ready";
     if(p.auto)text+=" · Auto";
     return '<div class="player">'+UI.avatar(p,live,"game-avatar",own)+'<div><strong>'+esc(p.name)+(p.bot?" · AI":own&&!state.local?" · 你":"")+'</strong><small>'+text+'</small></div></div>';
   }
-  function track(id){
-    const g=game(), group=g?.groups[id];
-    if(!group)return "";
+  function track(id,g){
+    const group=g?.groups?.[id];
+    if(g&&E.snooker)return '<div class="points">'+g.scores[id]+'<small>'+
+      (g.resigned.includes(id)?"离场 / Out":id===g.current?"单杆 / Break "+g.run:"分 / Pts")+'</small></div>';
+    if(!g)return "";
+    if(!group)return '<small class="group">未分组 / Open</small>';
     const list=g.balls.flatMap((p,n)=>p && E.group(n)===group?[n]:[]);
-    return '<div class="track">'+(list.length?list:[8]).map(n=>'<span class="token '+E.group(n)+'" style="--ball:'+view.colors[n]+'"><b>'+n+'</b></span>').join("")+'</div>';
+    return '<div class="track"><small class="group">'+(!list.length?"黑八 / 8-ball":group==="solid"?"全色球 / Solids":"花色球 / Stripes")+'</small>'+(list.length?list:[8]).map(n=>'<span class="token '+E.group(n)+'" style="--ball:'+view.colors[n]+'"><b>'+n+'</b></span>').join("")+'</div>';
   }
+  const ballNames=["彩球 / Colour","红 / Red","黄 / Yellow","绿 / Green","棕 / Brown","蓝 / Blue","粉 / Pink","黑 / Black"];
+  const nameOf=i=>state.seats[i]?.name||"#"+(i+1);
+  function potText(row){
+    if(!row.pots.length)return "未进球 / No pot";
+    const counts=new Map();
+    for(const id of row.pots){
+      const v=E.points(id);
+      counts.set(v,(counts.get(v)||0)+1);
+    }
+    return [...counts].map(([v,n])=>ballNames[v]+" × "+n).join(" · ");
+  }
+  function detail(row){
+    const penalty=Math.max(...row.delta);
+    const shot=potText(row)+(row.foul?" · "+row.foul+" · 罚 "+penalty+" / Foul":"");
+    return nameOf(row.id)+(row.foul?" +0":"")+" · "+shot+
+      row.delta.map((n,i)=>n?" · "+nameOf(i)+" +"+n:"").join("");
+  }
+  function ledger(g){
+    const headers=state.seats.map((p,i)=>'<th scope="col">'+esc(nameOf(i))+'</th>').join("");
+    const lines=g.history.slice().reverse().map(row=>{
+      const note=row.foul?'罚 '+Math.max(...row.delta)+' / Foul · '+row.foul:
+        row.run?'单杆 / Break '+row.run:'换人 / Turn passes';
+      const substituted=row.freeBall?"自由球 / Free ball · ":"";
+      return '<tr><td><strong>'+esc(nameOf(row.id))+'</strong><small>'+substituted+potText(row)+
+        '</small><small'+(row.foul?' class="penalty"':'')+'>'+esc(note)+'</small></td>'+
+        row.delta.map((n,i)=>'<td class="'+(n?'gain':row.foul&&i===row.id?'penalty':'')+'">'+(n||i===row.id?'+'+n:'0')+'</td>').join("")+'</tr>';
+    });
+    $("history").innerHTML='<table><thead><tr><th>本杆 / Shot</th>'+headers+'</tr><tr><th>总分 / Total</th>'+
+      g.scores.map(n=>'<th>'+n+'</th>').join("")+'</tr></thead><tbody>'+lines.join("")+'</tbody></table>';
+  }
+  $("scores").onclick=()=>{ledger(replay?.before||game());$("ledger").showModal();$("history").scrollTop=0;};
+  function snookerBar(g){
+    const active=E.snooker&&!!g;
+    $("snookerBar").hidden=!active;
+    if(!active){$("ledger").close();return;}
+    if($("ledger").open)ledger(g);
+    const mine=canPlay(), select=$("nominate");
+    $("again").hidden=!g.again||!mine;
+    $("ballOn").textContent=busy()?"":g.phase==="over"?"本局结束 / Frame over":
+      (g.hand?"D 区 / In hand · ":"")+(g.free?"自由球 / Free ball · ":"")+
+      "目标 "+ballNames[g.on]+" · 红球 "+E.left(g);
+    select.hidden=!mine||(!g.free&&g.on!==0);
+    if(!select.hidden&&select.dataset.turn!==state.code+":"+g.revision+":"+state.rack){
+      select.dataset.turn=state.code+":"+g.revision+":"+state.rack;
+      select.replaceChildren();
+      if(g.free)select.add(new Option("正常击球 / Normal",""));
+      for(const id of E.colours.slice().reverse())if(g.balls[id]&&E.points(id)!==g.on)
+        select.add(new Option(ballNames[E.points(id)]+" · "+(g.free?g.on:E.points(id)),id));
+      if(!g.on)select.value=String(closest(g));
+    }
+  }
+  $("nominate").onchange=()=>{
+    if(!$("nominate").value)return;
+    const p=game().balls[+$("nominate").value];
+    if(p&&p!==cue)rotate(Math.atan2(p[1]-cue[1],p[0]-cue[0]));
+  };
+  $("again").onclick=()=>{
+    if(!canPlay()||pull)return;
+    const g=game();
+    if(!state.local)return send({type:"playAgain",rack:state.rack,revision:g.revision});
+    E.playAgain(g,state.you,g.revision);state.you=g.current;resetShot();persist();render();
+  };
   function render(){
+    syncMusic();
     const g=game(), me=state.you, host=me===state.host, local=state.local;
     const over=g?.phase==="over"&&!busy(), actor=state.seats[over?g.winner:g?.current]?.name || "";
-    for(const id of [0,1]){
+    $("title").innerHTML=!g&&local?"台球 <small>Billiards</small>":E.snooker?"斯诺克 <small>Snooker</small>":"中式八球 <small>Heyball</small>";
+    $("player2").hidden=state.seats.length!==3;
+    document.querySelector(".scoreboard").classList.toggle("three",state.seats.length===3);
+    const visible=replay?.before||g;
+    snookerBar(visible);
+    for(const id of state.seats.keys()){
       const target=$("player"+id);
-      target.innerHTML=player(id)+(replay?"":track(id));
+      target.innerHTML=player(id)+track(id,visible);
       target.classList.toggle("active",!busy() && (over?g.winner:g?.current)===id);
     }
     $("turn").textContent=!local&&!connected?"正在重连 / Reconnecting":!g?"等待开局 / Lobby":
       state.control?.paused?"已暂停 / Paused":busy()?"击球中 / In play":over?actor+" 胜利 / "+actor+" wins":
       actor+(g.hand==="break"?" 开球 / Break":" 击球 / To shoot");
+    const free=!busy()&&!state.control?.paused&&!over&&(g?.hand==="free"||g?.hand==="kitchen");
     $("outcome").textContent=busy()?"":g?.reason||"";
-    $("status").textContent=!g||over||busy()?"":placing?"选择白球位置 / Place the cue ball":
+    $("turn").parentElement.classList.toggle("foul",free);
+    if(free)$("turn").textContent=actor+(g.hand==="kitchen"?" · 线后自由球 / Behind the line":" · 全台自由球 / Ball in hand");
+    $("place").classList.toggle("free",free);
+    $("status").textContent=!g||over||busy()?"":E.snooker?g.tie?"重摆黑球 / Re-spotted black":"":placing?"选择白球位置 / Place the cue ball":
       g.hand==="break"||g.hand==="kitchen"?"开球线后摆球 / Behind the head string":
       g.hand?"全台自由球 / Ball in hand":!g.groups[g.current]?"开放球局 / Open table":
       E.targets(g)[0]===8?"黑八 / 8-ball":g.groups[g.current]==="solid"?"全色球 / Solids":"花色球 / Stripes";
-    $("modeText").textContent=local?"同机 / 联机":state.code;
+    if(g&&E.snooker&&!busy()){
+      const row=g.history.at(-1);
+      $("turn").parentElement.classList.toggle("foul",!!row?.foul&&g.again);
+      if(row&&!g.reason.startsWith("认输")&&!g.reason.startsWith("犯规方"))$("outcome").textContent=detail(row);
+      $("place").classList.toggle("free",g.hand==="d");
+    }
+    $("modeText").textContent=local?"球局 / Match":state.code;
     $("entry").hidden=!local;$("lobby").hidden=!!local;
     $("leave").hidden=$("chatBtn").hidden=!!local;
-    $("download").hidden=$("save").hidden=!local;
+    $("download").hidden=$("save").hidden=!local||!g;
     $("download").disabled=$("save").disabled=busy();
     $("mode").disabled=!!local&&busy();
-    $("resign").hidden=!g||over;
+    $("resign").hidden=!g||over||g.resigned?.includes(me);
     $("resign").disabled=busy()||state.control?.paused||(!local&&!connected);
-    $("shoot").hidden=over;$("rematch").hidden=!over;
+    $("cancelShot").hidden=over;$("rematch").hidden=!over;
     $("rematch").textContent=!state.pending?"再来一局 / Rematch":state.pending.from===me?"取消邀请 / Cancel":"回应邀请 / Respond";
     if(!local){
       $("copy").querySelector("span").textContent=state.code;
-      $("roster").innerHTML=state.seats.map((p,i)=>'<div class="players">'+player(i,true)+(host && !g && p?.bot?'<button class="tool" id="removeBot" title="移除机器人 / Remove bot"><i data-lucide="x"></i></button>':"")+'</div>').join("");
+      $("roster").innerHTML=state.seats.map((p,i)=>'<div class="players">'+player(i,true)+(host && !g && p?.bot?'<button class="tool" id="removeBot'+i+'" data-remove="'+i+'" title="移除机器人 / Remove bot"><i data-lucide="x"></i></button>':"")+'</div>').join("");
       $("addBot").hidden=!host||!!g||!state.seats.includes(null);
-      $("ready").hidden=host||!!g;$("ready").textContent=state.seats[me]?.ready?"取消准备 / Unready":"准备 / Ready";
-      $("start").hidden=!host||!!g;$("start").disabled=!state.seats.every(p=>p?.ready&&p.connected);
+      $("roomView").textContent=(E.snooker?"斯诺克 / Snooker":"中八 / Heyball")+" · "+(state.perspective==="first"?"第一人称 / First person":"第三人称 / Top view")+" · 辅助线 "+guideLabels[state.guide];
+      $("start").hidden=!host||!!g;$("start").disabled=!state.seats.every(p=>p?.connected);
       $("messages").innerHTML=state.chat.map(m=>'<p><strong>'+esc(state.seats[m.playerId]?.name)+'</strong> '+esc(m.text)+'</p>').join("");
       $("messages").scrollTop=$("messages").scrollHeight;
     }
@@ -265,17 +425,67 @@
     el.onlostpointercapture=()=>{last=null;};
   }
   drag($("dial"),(_,dx)=>rotate(angle+dx*.0006));
-  drag($("table"),(e,dx)=>{
-    if(placing){
-      const p=view.point(e);
-      if(!E.legalSpot(game().balls,p,game().hand))return notify(game().hand==="free"?"这里不能摆球 / Invalid spot":"请选择开球线后的空位 / Choose an open spot behind the line");
-      cue=p;placing=false;$("notice").hidden=true;
-      $("table").releasePointerCapture(e.pointerId);controls();return;
+  const table=$("table"), fingers=new Map();
+  let axis="", pinch=0;
+  function magnify(ratio,e){
+    if(!game()||busy()||placing||pull)return;
+    const prev=zoom;
+    zoom=Math.max(1,Math.min(state.perspective==="first"?1.55:2.8,zoom*ratio));
+    if(zoom===prev)return;
+    if(state.perspective!=="first"){
+      const p=view.point(e), base=focus||[E.W/2,E.H/2];
+      focus=p.map((v,i)=>base[i]+(v-base[i])*(1-prev/zoom));
     }
-    if(first)return rotate(angle+dx*.004);
+    draw();
+  }
+  table.addEventListener("wheel",e=>{
+    if(!game()||placing)return;
+    e.preventDefault();magnify(Math.exp(-e.deltaY*.0014),e);
+  },{passive:false});
+  table.onpointerdown=e=>{
+    if(!game()||busy()||pull||e.button!==0)return;
+    table.setPointerCapture(e.pointerId);
+    fingers.set(e.pointerId,e);
+    if(fingers.size===2){
+      const [a,b]=fingers.values();pinch=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);axis="pinch";
+    }else if(fingers.size===1)axis="";
+    if(!placing||!canPlay())return;
+    const p=view.point(e);
+    if(!E.legalSpot(game().balls,p,game().hand))return notify(E.snooker?"请选择 D 区内的空位 / Place inside the D":game().hand==="free"?"这里不能摆球 / Invalid spot":"请选择开球线后的空位 / Choose an open spot behind the line");
+    cue=p;placing=false;$("notice").hidden=true;
+    fingers.delete(e.pointerId);table.releasePointerCapture(e.pointerId);controls();
+  };
+  function release(e){
+    const last=fingers.get(e.pointerId);
+    if(e.type==="pointerup"&&last&&fingers.size===1&&axis!=="pinch"&&!placing&&
+       state.perspective!=="first"&&!axis)aimAt(e);
+    fingers.delete(e.pointerId);
+  }
+  table.onpointercancel=table.onpointerup=table.onlostpointercapture=release;
+  function aimAt(e){
+    if(!canPlay())return;
     const p=view.point(e);
     if(p && Math.hypot(p[0]-cue[0],p[1]-cue[1])>.02)rotate(Math.atan2(p[1]-cue[1],p[0]-cue[0]));
-  });
+  }
+  table.onpointermove=e=>{
+    const last=fingers.get(e.pointerId);
+    if(!last||busy()||placing||pull)return;
+    if(axis==="pinch"){
+      fingers.set(e.pointerId,e);
+      if(fingers.size!==2)return;
+      const [a,b]=fingers.values(),d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+      if(pinch&&d)magnify(d/pinch,{clientX:(a.clientX+b.clientX)/2,clientY:(a.clientY+b.clientY)/2});
+      pinch=d;return;
+    }
+    const dx=e.clientX-last.clientX,dy=e.clientY-last.clientY;
+    if(!axis&&Math.hypot(dx,dy)<4)return;
+    fingers.set(e.pointerId,e);
+    if(state.perspective==="first"){
+      axis||=Math.abs(dx)>Math.abs(dy)?"aim":"height";
+      if(axis==="aim")rotate(angle+dx*.004/zoom);
+      else {eyeHeight=Math.max(.14,Math.min(.40,eyeHeight-dy*.0017));draw();}
+    }else {axis="aim";aimAt(e);}
+  };
   function spin(x,y) {
     const d=Math.max(1,Math.hypot(x,y));side=x/d;top=y/d;controls();
   }
@@ -288,23 +498,62 @@
     if(dir){e.preventDefault();spin(side+dir[0],top+dir[1]);}
   };
   $("resetSpin").onclick=()=>spin(0,0);
-  $("power").oninput=controls;
+  const power=$("power"), cancel=$("cancelShot");
+  function clearPull(){
+    const id=pull?.id;pull=null;
+    if(id!==undefined && power.hasPointerCapture(id))power.releasePointerCapture(id);
+    power.value=0;
+  }
+  function abort(){
+    if(!pull&&!Number(power.value))return;
+    clearPull();controls();
+  }
+  function updatePull(e){
+    if(e.pointerId!==pull?.id)return;
+    const b=cancel.getBoundingClientRect();
+    if(e.clientX>=b.left && e.clientX<=b.right && e.clientY>=b.top && e.clientY<=b.bottom)return abort();
+    if(!pull.moved && Math.abs(e.clientX-pull.start)<3)return;
+    pull.moved=true;
+    power.value=Math.round(100*(e.clientX-pull.left)/pull.width);
+    controls();
+  }
+  power.onpointerdown=e=>{
+    if(!canPlay()||placing||pull||!e.isPrimary||e.button!==0)return;
+    e.preventDefault();power.focus({preventScroll:true});power.setPointerCapture(e.pointerId);
+    const b=power.getBoundingClientRect();
+    pull={id:e.pointerId,start:e.clientX,left:b.left+10,width:b.width-20};
+    power.value=0;controls();
+  };
+  power.onpointermove=updatePull;
+  power.onpointerup=e=>{
+    updatePull(e);
+    if(e.pointerId!==pull?.id)return;
+    if(power.valueAsNumber>0&&canPlay())shoot();else abort();
+  };
+  power.onpointercancel=power.onlostpointercapture=e=>{if(pull?.id===e.pointerId)abort();};
+  power.oninput=controls;
+  power.onkeydown=e=>{
+    if(e.key==="Enter"||e.key===" "){e.preventDefault();if(!pull&&!e.repeat)shoot();}
+  };
+  cancel.onpointerdown=cancel.onclick=abort;
+  window.addEventListener("blur",abort);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)abort();});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape")abort();});
   $("minus").onclick=()=>rotate(angle-Math.PI/1800);
   $("plus").onclick=()=>rotate(angle+Math.PI/1800);
   $("dial").onkeydown=$("table").onkeydown=e=>{
     if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();$(e.key==="ArrowLeft"?"minus":"plus").click();}
   };
-  $("above").onclick=()=>{first=false;placing=false;render();};
-  $("first").onclick=()=>{first=true;placing=false;render();};
+  $("above").onclick=()=>{selected="third";controls();};
+  $("first").onclick=()=>{selected="first";controls();};
   $("place").onclick=()=>{placing=!placing;render();};
-  $("shoot").onclick=shoot;
   $("resign").onclick=()=>confirmAction("确定认输？ / Resign this rack?",yes=>{
     if(!yes)return;
     if(!state.local)return send({type:"resign"});
-    E.resign(game(),state.you);persist();render();
+    E.resign(game(),state.you);state.you=game().current;resetShot();persist();render();
   });
   $("rematch").onclick=()=>{
-    if(state.local)return setState(localState([...state.seats].reverse()));
+    if(state.local)return setState(localState([...state.seats.slice(1),state.seats[0]],state.perspective,state.guide,state.variant));
     if(!state.pending)return send({type:"request",action:"rematch"});
     if(state.pending.from===state.you)return send({type:"cancel",id:state.pending.id});
     respond();
@@ -319,19 +568,28 @@
     $("error").textContent="";
     const lobby=!state.local;
     $("setup").classList.toggle("lobby-open",lobby);
-    if(lobby)$("setup").show();else $("setup").showModal();
+    if(lobby||!game())$("setup").show();else $("setup").showModal();
   }
   $("mode").onclick=openSetup;
   $("leave").onclick=()=>confirmAction("退出联机房间？ / Leave this room?",yes=>{if(yes)send({type:"leave"});});
   document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
-  function tab(local) {
-    $("local").setAttribute("aria-pressed",String(local));$("online").setAttribute("aria-pressed",String(!local));
-    $("localForm").hidden=!local;$("onlineForm").hidden=local;$("error").textContent="";
+  function options(kind,count){
+    variant=kind;players=kind==="snooker"?count:2;
+    for(const id of ["heyball","snooker"])$(id).setAttribute("aria-pressed",String(id===kind));
+    $("counts").hidden=kind!=="snooker";$("guestRow").hidden=players!==3;
+    $("two").setAttribute("aria-pressed",String(players===2));$("three").setAttribute("aria-pressed",String(players===3));
   }
-  $("local").onclick=()=>tab(true);$("online").onclick=()=>tab(false);
+  $("snooker").onclick=()=>options("snooker",players);
+  $("heyball").onclick=()=>options("heyball",2);
+  $("two").onclick=()=>options("snooker",2);$("three").onclick=()=>options("snooker",3);
+  function tab(id) {
+    for(const key of ["local","online","practice"])$(key).setAttribute("aria-pressed",String(key===id));
+    $("localForm").hidden=id!=="local";$("onlineForm").hidden=id!=="online";$("startAI").hidden=id!=="practice";$("error").textContent="";
+  }
+  for(const id of ["local","online","practice"])$(id).onclick=()=>tab(id);
   $("startLocal").onclick=()=>{
     const start=yes=>{if(yes){$("setup").close();setState(localState());}};
-    if(game().revision && game().phase==="playing")confirmAction("放弃当前进度？ / Discard this rack?",start);else start(true);
+    if(game()?.revision && game().phase==="playing")confirmAction("放弃当前进度？ / Discard this rack?",start);else start(true);
   };
   function enter(action) {
     const name=$("name").value.trim();
@@ -339,20 +597,22 @@
     localStorage.setItem("boardclub-name",name);
     send({...action,name,avatar:UI.getAvatar()});
   }
-  $("create").onclick=()=>enter({type:"create",kind:"pool",difficulty:"normal",side:0});
+  function create(ai){enter({type:"create",kind:"pool",difficulty:"normal",side:0,perspective:selected,guide:$("guide").value,variant,players,ai});}
+  $("create").onclick=()=>create(false);$("startAI").onclick=()=>create(true);
   $("join").onsubmit=e=>{e.preventDefault();enter({type:"join",code:$("code").value.trim().toUpperCase()});};
   $("copy").onclick=async()=>{try{await navigator.clipboard.writeText(state.code);notify("已复制 / Copied");}catch{notify(state.code);}};
   $("addBot").onclick=()=>send({type:"addBot"});
   $("roster").onclick=e=>{
-    if(!e.target.closest("#removeBot"))return;
-    const p=state.seats.find(p=>p?.bot), code=state.code;
+    const remove=e.target.closest("[data-remove]");if(!remove)return;
+    const p=state.seats[Number(remove.dataset.remove)], code=state.code;
     if(p)UI.confirmRemoval({name:p.name,started:false,
       valid:()=>state.code===code && state.host===state.you && !game() && state.seats.some(s=>s?.bot && s.socialId===p.socialId),
       remove:()=>send({type:"removeBot",target:p.socialId})});
   };
   $("start").onclick=()=>send({type:"start"});
-  $("ready").onclick=()=>send({type:"ready",ready:!state.seats[state.you].ready});
   UI.mountAvatarPicker($("avatar"),$("name"));
   window.addEventListener("board-avatar-change",({detail})=>send({type:"profile",avatar:detail.avatar}));
-  tab(true);resetShot();soundIcon();render();connect();
+  options(state.variant,state.seats.length);selected=state.perspective;$("guide").value=state.guide;
+  tab("local");resetShot();soundIcon();render();connect();
+  if(!game())openSetup();
 })();

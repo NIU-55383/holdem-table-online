@@ -2,19 +2,20 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>中式八球 / Heyball · 桌游小馆</title>
+  <title>台球 / Billiards · 桌游小馆</title>
   <link rel="icon" href="pool-art.svg" type="image/svg+xml">
   <link rel="stylesheet" href="pool.css"><link rel="stylesheet" href="game-ui.css"><link rel="stylesheet" href="game-rules.css">
 </head>
 <body>
   <header class="top">
     <a class="tool" href="index.html" title="返回小馆 / Club" aria-label="返回小馆 / Club"><i data-lucide="arrow-left"></i></a>
-    <h1>中式八球 <small>Heyball</small></h1>
+    <h1 id="title">台球 <small>Billiards</small></h1>
     <div class="tools">
       <button id="mode" title="同机或联机 / Local or online"><i data-lucide="users"></i><span id="modeText">同机双人 / Local</span></button>
       <span id="management"></span>
       <button class="tool" id="download" title="保存 / Save" aria-label="保存 / Save"><i data-lucide="download"></i></button>
       <button class="tool" id="save" title="保存并退出 / Save & leave" aria-label="保存并退出 / Save & leave"><i data-lucide="save"></i></button>
+      <button class="tool" id="music" aria-label="背景音乐 / Music" title="背景音乐 / Music"><i data-lucide="music"></i></button>
       <button class="tool" id="sound" aria-label="音效 / Sound" title="音效 / Sound"></button>
       <button class="tool bg-rules-trigger" data-rules-game="pool" id="rulesBtn" title="规则 / Rules" aria-label="规则 / Rules"><i data-lucide="book-open"></i></button>
       <button class="tool" id="leave" title="退出 / Leave" aria-label="退出 / Leave" hidden><i data-lucide="log-out"></i></button>
@@ -25,17 +26,21 @@
       <div class="players" id="player0"></div>
       <div class="turn" role="status"><strong id="turn"></strong><small id="outcome"></small></div>
       <div class="players right" id="player1"></div>
+      <div class="players right" id="player2" hidden></div>
+    </section>
+    <section id="snookerBar" hidden>
+      <span id="ballOn"></span>
+      <select id="nominate" aria-label="指定球 / Nominate" hidden></select>
+      <button id="again" hidden>让对方再打 / Play again</button>
+      <button id="scores" title="逐杆记分表 / Score sheet" aria-label="逐杆记分表 / Score sheet"><i data-lucide="list-ordered"></i>记分表 / Scores</button>
     </section>
     <section class="stage">
-      <canvas id="table" tabindex="0" aria-label="中式八球球桌 / Heyball table"></canvas>
+      <canvas id="table" tabindex="0" aria-label="球桌 / Billiard table"></canvas>
       <div id="notice" role="alert" hidden></div>
     </section>
     <section class="console">
       <div class="view">
-        <div class="switch">
-          <button id="above" aria-pressed="true"><i data-lucide="scan"></i>俯视<small>Top</small></button>
-          <button id="first" aria-pressed="false"><i data-lucide="eye"></i>第一人称<small>First person</small></button>
-        </div>
+        <small id="perspective"></small>
         <button id="place"><i data-lucide="move"></i><span>摆白球 / Place cue</span></button>
       </div>
       <div class="aim">
@@ -51,24 +56,39 @@
         <div><div class="cap">加塞 <small>Spin</small></div><button id="resetSpin" title="回到中杆 / Reset spin"><i data-lucide="rotate-ccw"></i><span id="spinText">中杆</span></button></div>
       </div>
       <label class="power"><span class="cap">力度 <small>Power</small><output id="powerText"></output></span>
-        <input type="range" min="1" max="100" value="92" id="power">
+        <input type="range" min="0" max="100" value="0" id="power" aria-label="拉动蓄力，松手击球 / Pull and release to shoot">
       </label>
-      <button class="shoot" id="shoot"><i data-lucide="crosshair"></i><span>击球<small>Shoot</small></span></button>
+      <button class="shoot" id="cancelShot" disabled><i data-lucide="circle-x"></i><span>取消<small>Cancel</small></span></button>
       <button class="shoot" id="rematch" hidden>再来一局 / Rematch</button>
     </section>
     <footer><span id="status"></span><button id="chatBtn" hidden><i data-lucide="message-circle"></i>聊天 / Chat</button>
       <button id="resign"><i data-lucide="flag"></i>认输 / Resign</button></footer>
   </main>
+  <dialog id="ledger">
+    <div class="heading"><h2>逐杆记分表 <small>Score sheet</small></h2><button class="tool" data-close aria-label="关闭 / Close"><i data-lucide="x"></i></button></div>
+    <div id="history"></div>
+  </dialog>
   <dialog id="setup">
     <div class="heading"><h2>球局 <small>Match</small></h2><button class="tool" data-close aria-label="关闭 / Close"><i data-lucide="x"></i></button></div>
     <div class="settings">
       <div id="entry">
-        <div class="switch"><button id="local">同机双人 / Local</button><button id="online">好友联机 / Online</button></div>
+        <div class="switch"><button id="heyball" aria-pressed="true">中式八球 / Heyball</button><button id="snooker" aria-pressed="false">斯诺克 / Snooker</button></div>
+        <div class="switch"><button id="local">同机 / Local</button><button id="online">联机 / Online</button><button id="practice">人机 / AI</button></div>
+        <div class="switch" id="counts" hidden><button id="two" aria-pressed="true">双人 / 2 players</button><button id="three" aria-pressed="false">三人 / 3 players</button></div>
+        <div class="switch perspective" role="group" aria-label="开局视角 / Perspective">
+          <button id="above" aria-pressed="true"><i data-lucide="scan"></i>第三人称<small>Top view</small></button>
+          <button id="first" aria-pressed="false"><i data-lucide="eye"></i>第一人称<small>First person</small></button>
+        </div>
+        <label class="guide">辅助线 / Aim guide
+          <select id="guide"><option value="off">关闭 / Off</option><option value="short">短线 / Short</option><option value="medium">中线 / Medium</option><option value="full" selected>全长 / Full</option></select>
+        </label>
         <div class="identity"><div id="avatar"></div><label>玩家一 / Player 1<input id="name" maxlength="18" autocomplete="nickname"></label></div>
         <div id="localForm">
           <label>玩家二 / Player 2<input id="guest" maxlength="18"></label>
+          <label id="guestRow" hidden>玩家三 / Player 3<input id="guest3" maxlength="18" value="玩家三"></label>
           <button class="primary" id="startLocal">开始新局 / New rack</button>
         </div>
+        <button id="startAI" class="primary" hidden>开始人机对战 / Play AI</button>
         <div id="onlineForm" hidden>
           <button class="primary" id="create">创建房间 / Create room</button>
           <form id="join"><input id="code" placeholder="房间码 / Room code" required maxlength="6" autocomplete="off"><button>加入 / Join</button></form>
@@ -77,7 +97,7 @@
       </div>
       <div id="lobby" hidden><button id="copy"><i data-lucide="copy"></i><span></span></button>
         <div id="roster"></div><button id="addBot">添加机器人 / Add bot</button>
-        <button class="primary" id="start">开球 / Start</button><button class="primary" id="ready">准备 / Ready</button>
+        <small id="roomView"></small><button class="primary" id="start">开球 / Start</button>
       </div>
       <p id="error" role="alert"></p>
     </div>
@@ -85,5 +105,6 @@
   <dialog id="confirm"><div class="settings"><p id="question"></p><div class="switch"><button id="no">取消 / Cancel</button><button class="primary" id="yes">确认 / Confirm</button></div></div></dialog>
   <dialog id="chat"><div class="heading"><h2>聊天 <small>Chat</small></h2><button class="tool" data-close aria-label="关闭 / Close"><i data-lucide="x"></i></button></div><div class="settings"><div id="messages"></div><form id="sendChat"><input id="message" maxlength="160" required placeholder="消息 / Message"><button aria-label="发送 / Send"><i data-lucide="send"></i></button></form></div></dialog>
   <script src="vendor/lucide.min.js"></script><script src="avatar-data.js"></script><script src="social-data.js"></script><script src="game-audio.js"></script><script src="game-ui.js"></script><script src="game-archives.js"></script><script src="game-rules-data.js"></script><script src="game-rules.js"></script>
-  <script src="vendor/three.min.js"></script><script src="vendor/planck.min.js"></script><script src="pool-engine.js"></script><script src="pool-view.js"></script><script src="pool.js"></script>
+  <script src="pool-hall.js"></script>
+  <script src="vendor/three.min.js"></script><script src="vendor/planck.min.js"></script><script src="pool-snooker.js"></script><script src="pool-engine.js"></script><script src="pool-view.js"></script><script src="pool.js"></script>
 </body></html>

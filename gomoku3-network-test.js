@@ -27,7 +27,7 @@ async function three(client, hostSide = 0) {
   const host = await client();
   const created = await host.request({ type: "create", kind: "gomoku3", difficulty: "easy", side: hostSide, name: "Host" });
   const players = []; players[hostSide] = host;
-  for (const i of [0,1,2].filter(i => i !== hostSide)) { const c = await client(); await c.request({ type: "join", code: created.code, name: "Player " + i }); await c.request({ type: "ready", ready: true }); players[i] = c; }
+  for (const i of [0,1,2].filter(i => i !== hostSide)) { const c = await client(); await c.request({ type: "join", code: created.code, name: "Player " + i }); players[i] = c; }
   const state = await host.request({ type: "start" }); return { host, players, state, code: state.code };
 }
 async function move(c, to) { return c.request({ type: "move", revision: c.state().game.revision, to }); }
@@ -39,8 +39,8 @@ test("Gomoku3 network: third-side host, all-ready start, seat-authenticated turn
   const a = await client(), b = await client(), outsider = await client();
   await a.request({type:"join",code:first.code,name:"Black"}); await b.request({type:"join",code:first.code,name:"White"});
   assert.match((await outsider.request({type:"join",code:first.code,name:"Fourth"},"error")).message,/full/);
-  await a.request({type:"ready",ready:true}); assert.match((await h.request({type:"start"},"error")).message,/ready/);
-  await b.request({type:"ready",ready:true}); await h.request({type:"start"});
+  assert.equal(first.seats.filter(p=>p?.connected).length,1);
+  await h.request({type:"start"});
   await waitRevision([a,b,h],0);
   assert.match((await h.request({type:"move",revision:0,to:112,side:0},"error")).message,/turn/);
   await move(a,112); await waitRevision([a,b,h],1); await move(b,113); await waitRevision([a,b,h],2); await move(h,114); await waitRevision([a,b,h],3);
@@ -101,7 +101,7 @@ test("Gomoku3 network: mixed friend/bot lobby, automatic bot consent and no stal
   const lobby=await h.request({type:"addBot"});assert(lobby.seats[2].bot);assert(!["Alex","Emma"].includes(lobby.seats[2].name));
   const old=lobby.seats[2].socialId;await h.request({type:"removeBot",target:old});await h.request({type:"addBot"});
   assert.match((await h.request({type:"removeBot",target:old},"error")).message,/changed/);
-  await f.request({type:"ready",ready:true});await h.request({type:"start"});await waitRevision([h,f],0);
+  await h.request({type:"start"});await waitRevision([h,f],0);
   await move(h,112);await waitRevision([h,f],1);await move(f,113);
   const thinking=await f.next(m=>m.game?.revision===2&&m.thinking),bot=thinking.seats[2];assert(bot.connected);
   const ask=await f.request({type:"request",action:"undo"});assert.deepEqual(ask.pending.required,[0,2]);assert.deepEqual(ask.pending.accepted,[2]);

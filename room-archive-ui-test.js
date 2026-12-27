@@ -29,9 +29,20 @@ async function main() {
       const name = kind === "catan" ? "#name" : kind === "poker" ? "#onlineNameInput" : "#playerName";
       await page.fill(name, "Archive Tester");
       const send = data => page.evaluate(d => testSocket.send(JSON.stringify(d)), data);
-      await send({ type: "create", name: "Archive Tester", kind, difficulty: "easy", side: 0, ai: duel, maxPlayers: 3, seats: 3, capacity: 3, boards: 4 });
+      await send({ type: "create", name: "Archive Tester", kind, difficulty: "easy", side: 0, ai: duel, maxPlayers: kind==="truth"?2:3, seats: 3, capacity: 3, boards: 4 });
       await page.waitForFunction(() => Boolean(window.testState));
-      if (!duel) { await send({ type: "fillBots" }); await page.waitForFunction(() => testState.control.seats.length >= 3); await send({ type: "start" }); }
+      async function joinTruth(code){
+        const p=await context.newPage();await p.goto(page.url());
+        await p.click('[data-mode="online"]');
+        await p.waitForFunction(()=>window.testSocket?.readyState===1);
+        await p.evaluate(code=>testSocket.send(JSON.stringify({type:"join",code,name:"Guest"})),code);
+        return p;
+      }
+      if(kind==="truth"){
+        await joinTruth(await page.evaluate(()=>testState.code));
+        await page.waitForFunction(()=>testState.seats.length===2);
+        await send({type:"start"});
+      }else if (!duel) { await send({ type: "fillBots" }); await page.waitForFunction(() => testState.control.seats.length >= 3); await send({ type: "start" }); }
       await page.waitForFunction(() => testState.control.started);
       for (let i = 0; i < 4; i++) { if (await page.locator("dialog[open]").count()) await page.keyboard.press("Escape"); }
       const originalCode = await page.evaluate(() => testState.code), originalSeats = await page.evaluate(() => testState.control.seats.map(s => s.id));
@@ -61,6 +72,10 @@ async function main() {
       await page.locator('[data-archive-seat="0"]').click();
       await page.waitForFunction(() => window.testState?.control?.archive?.restoring);
       await page.locator("[data-room-manage]").click();
+      if(kind==="truth"){
+        assert.equal(await page.locator('[data-room-action="fillBot"]').count(),0);
+        const other=await joinTruth(code);await other.click('[data-archive-seat="1"]');
+      }
       while (await page.locator('[data-room-action="fillBot"]').count()) {
         const before = await page.locator('[data-room-action="fillBot"]').count(); await page.locator('[data-room-action="fillBot"]').first().click();
         await page.waitForFunction(n => document.querySelectorAll('[data-room-action="fillBot"]').length < n, before);

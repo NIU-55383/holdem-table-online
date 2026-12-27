@@ -45,8 +45,13 @@ test("new setup: 2-8 seats, exact start count and invalid combinations are rejec
     assert.equal(api.rooms.size,0);
   }
   await a.request({type:"create",name:"Alice",selection:"random",maxPlayers:3});
-  await a.request({type:"addBot"});await a.request({type:"start"},error);
-  await a.request({type:"addBot"});await a.request({type:"start"});
+  assert.equal(a.state.control.allowBots,false);
+  for(const type of ["addBot","fillBots"])await a.request({type},error);
+  const code=a.state.code;
+  await (await client()).request({type:"join",code,name:"B"});
+  await a.request({type:"start"},error);
+  await (await client()).request({type:"join",code,name:"C"});
+  await a.request({type:"start"});
   assert.equal(a.state.game.stage,"choose");assert.equal(a.state.game.version,3);assert.equal(a.state.selection,"random");
   assert.equal(a.state.rounds,0);assert.equal(a.state.game.rounds,0);
 });
@@ -94,22 +99,23 @@ async function twoPlayers(t, overrides, settings = {}) {
   await a.request({ type: "create", name: "Alice", maxPlayers: 4, rounds: 3, level: "heat", ...settings });
   const code = a.state.code;
   await b.request({ type: "join", code, name: "Bob" });
-  await b.request({ type: "ready", ready: true }); await a.request({ type: "start" });
+  await a.request({ type: "start" });
   await until(() => b.state.game); return { ...f, a, b, code, room: f.api.rooms.get(code) };
 }
-test("Truth adapter: ready gate, avatars, compact seat order and person-bound host consent", async (t) => {
+test("Truth adapter: automatic readiness, avatars, compact seat order and person-bound host consent", async (t) => {
   const { api, client } = await fixture(t), a = await client(), b = await client();
   await a.request({ type: "create", name: "Alice", maxPlayers: 4 });
   const code = a.state.code;
-  await a.request({ type: "addBot" });
-  const removedBot = a.state.seats[1].socialId;
+  const c=await client();
+  await c.request({type:"join",code,name:"Cara"});
   await b.request({ type: "join", code, name: "Bob" }); await until(() => a.state.seats.length === 3);
-  await a.request({ type: "start" }, error); assert.equal(api.rooms.get(code).game, null);
+  assert(a.state.seats.every(p=>p.ready));
   await b.request({ type: "chat", text: "My seat moves with me" });
-  await a.request({ type: "removeBot", target: removedBot });
+  await c.request({type:"leave"},m=>m.type==="left");
+  await until(()=>a.state.seats.length===2);
   assert.equal(a.state.chat[0].playerId, 1); assert.equal(a.state.seats[1].position, 2);
-  await a.request({ type: "addBot" });
-  const botAvatar = a.state.seats[2].avatar, botId = a.state.seats[2].socialId;
+  await c.request({type:"join",code,name:"Cara"});await until(()=>a.state.seats.length===3);
+  const friend=a.state.seats[2];
   await b.request({ type: "profile", avatar: { kind: "emoji", value: "⭐" }, target: a.state.seats[0].socialId });
   await until(() => a.state.seats[1].avatar?.value === "⭐");
   assert.equal(a.state.seats[0].avatar, null);
@@ -123,7 +129,7 @@ test("Truth adapter: ready gate, avatars, compact seat order and person-bound ho
   assert.equal(b.state.host, 2); assert.equal(b.state.you, 2);
   assert.equal(b.state.chat[0].playerId, 2);
   assert.deepEqual(b.state.seats.map((seat) => seat.position), [0, 1, 2]);
-  assert.equal(b.state.seats[1].socialId, botId); assert.deepEqual(b.state.seats[1].avatar, botAvatar);
+  assert.equal(b.state.seats[1].socialId,friend.socialId);assert.equal(b.state.seats[1].name,friend.name);
   assert.equal(b.state.control.idleAuto, false);
   assert(!JSON.stringify(b.state).includes(a.token)); assert(!JSON.stringify(b.state).includes(b.token));
 });
@@ -180,8 +186,10 @@ test("Truth adapter: removals revoke membership, suspend turns and preserve asse
   assert.equal(room.seats[1].vacant, undefined);
   await a.request({ type: "roomControl", action: "kick", target: replacementId });
   const vacancyId = a.state.seats[1].socialId;
-  await a.request({ type: "roomControl", action: "fillBot", target: vacancyId });
-  assert.equal(a.state.control.paused, false); assert(a.state.seats[1].bot);
+  await a.request({ type: "roomControl", action: "fillBot", target: vacancyId }, error);
+  assert.equal(a.state.control.paused,true);
+  await (await client()).request({type:"join",code,name:"Cara"});
+  await until(()=>!a.state.control.paused);
   assert.notEqual(a.state.seats[1].socialId, vacancyId); assert.equal(a.state.game.scores[1], 7);
   assert.equal(a.state.game.current, current); assert.equal(a.state.game.revision, revision);
 });
@@ -254,12 +262,11 @@ async function networkRolls(clients, room) {
   }
 }
 
-test("Truth adapter: bots can ask but always skip their own real-world challenge", async (t) => {
-  const { api, client } = await fixture(t, { TRUTH_BOT_DELAY: "15" }), a = await client();
-  await a.request({ type: "create", name: "Alice", maxPlayers: 2, rounds: 3, mode: "mixed" });
-  await a.request({ type: "addBot" }); await a.request({ type: "start" });
-  const room = api.rooms.get(a.state.code), ids = a.state.seats.map((seat) => seat.socialId);
-  rollDeterministic(room.game, [1, 6]); api.broadcast(room);
+test("Truth adapter: personal auto can ask but never confirms a real-world challenge", async (t) => {
+  const {a,b,room,api}=await twoPlayers(t,{TRUTH_BOT_DELAY:"15"},{mode:"mixed"});
+  const ids=a.state.seats.map(seat=>seat.socialId);
+  rollDeterministic(room.game,[1,6]);
+  await b.request({type:"roomControl",action:"auto",enabled:true});api.broadcast(room);
   await until(() => room.game.stage === "challenge");
   assert.equal(room.game.asker, 1); assert.equal(room.game.target, 0);
   assert(room.game.prompt); assert.equal(room.game.scores[1], 0);
@@ -315,7 +322,7 @@ test("Truth adapter: highest roller asks lowest; custom prompts, complete and pa
   assert.deepEqual(room.game.winners, [targetIndex]);
   const finalRevision = room.game.revision;
   await b.request({ type: "restart" }, error);
-  await a.request({ type: "restart" }); await b.request({ type: "ready", ready: true }); await a.request({ type: "start" });
+  await a.request({ type: "restart" }); await a.request({ type: "start" });
   assert(room.game.revision > finalRevision);
   await a.request({ type: "action", action: "roll", revision: firstRevision }, error);
   assert.equal(room.game.stage, "roll");
@@ -337,7 +344,7 @@ for (const mode of ["truth", "dare"]) {
       else E.act(room.game, room.game.current, { type: room.game.stage === "prepare" ? "ask" : "skip" });
     }
     api.broadcast(room); await until(() => a.state.game.phase === "over");
-    await a.request({ type: "restart" }); await b.request({ type: "ready", ready: true }); await a.request({ type: "start" });
+    await a.request({ type: "restart" }); await a.request({ type: "start" });
     assert.equal(a.state.mode, mode); assert.equal(a.state.game.mode, mode);
   });
 }
@@ -349,7 +356,6 @@ test("Truth adapter: tied extrema reroll only their candidate seats before the h
   const code = clients[0].state.code;
   for (let i = 1; i < 4; i++) {
     await clients[i].request({ type: "join", name: "Player " + i, code });
-    await clients[i].request({ type: "ready", ready: true });
   }
   await clients[0].request({ type: "start" }); const room = api.rooms.get(code);
   for (const value of [6, 6, 1, 1]) E.act(room.game, room.game.current, { type: "roll" }, dieRng(value));
@@ -416,7 +422,7 @@ for (const level of ["unmasked", "showdown"]) for (const mode of ["truth", "mixe
       await networkAction(actor, room, type, type === "choose" ? { kind } : {});
     }
     assert.equal(room.game.phase, "over"); assert.equal(room.game.turns, 3);
-    await a.request({ type: "restart" }); await b.request({ type: "ready", ready: true }); await a.request({ type: "start" });
+    await a.request({ type: "restart" }); await a.request({ type: "start" });
     assert.equal(a.state.level, undefined); assert.equal(a.state.game.level, undefined); assert.equal(a.state.game.mode, mode);
   });
 }

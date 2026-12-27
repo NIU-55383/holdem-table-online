@@ -23,7 +23,8 @@
       const dx=x===u?(x?jaw:-jaw):0,dy=y===w?(y?jaw:-jaw):0;
       return [x+dx,y+dy,u+dx,w+dy];
     });
-  const falling=(x,y)=>wells.some(p=>(x-p.x)**2+(y-p.y)**2<=p.r**2);
+  const wellAt=(x,y)=>wells.find(p=>(x-p.x)**2+(y-p.y)**2<=p.r**2);
+  const falling=(x,y)=>!!wellAt(x,y);
   const guides=["off","short","medium","full"];
   const dist = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
   const group = n => n === 8 || !n ? null : n < 8 ? "solid" : "stripe";
@@ -57,6 +58,24 @@
     const list=g.balls.flatMap((p,i)=>p && group(i) && (!mine || mine===group(i)) ? [i] : []);
     return list.length ? list : [8];
   }
+  // The lip arrests the horizontal roll before gravity carries the ball down the throat.
+  // Keep these visual samples out of the contact solver once the pot is decided.
+  function descending(ball,tick){
+    const t=(tick-ball.tick)*dt;
+    if(t>=.24)return null;
+    const {x,y,vx,vy,well,spin,omega}=ball;
+    const inward=Math.max(0,((well.x-x)*vx+(well.y-y)*vy)/well.r);
+    const speed=Math.hypot(vx,vy);
+    const rollTime=Math.max(.042,Math.min(.091,well.r/(inward+.28)));
+    const travel=Math.min(1,t/rollTime), settle=1-(1-travel)**2;
+    const slip=travel*(1-travel)**2*rollTime*Math.min(1,1.8/(speed||1));
+    const fall=Math.min(1,4.905*Math.max(0,t-rollTime*.66)**2/.133);
+    const rebound=Math.sin(11*travel)*Math.min(.14,speed*.052)*(1-travel);
+    const radial=1-settle+rebound;
+    const px=well.x+(x-well.x)*radial+vx*slip;
+    const py=well.y+(y-well.y)*radial+vy*slip;
+    return [Math.round(px*10000),Math.round(py*10000),Math.round((spin+omega*t*(1-.9*t))*100),Math.round(fall*10000)];
+  }
   function simulate(balls, a, record=true) {
     const world = new P.World({gravity:P.Vec2(0,0),allowSleep:false});
     const v=(x,y)=>P.Vec2(x*scale,y*scale);
@@ -81,14 +100,18 @@
     bodies[0].setLinearVelocity(v(vx,vy));
     bodies[0].setAngularVelocity(-1.23*a.side*speed/R);
     bodies[0].rollX=vx*a.top*1.23; bodies[0].rollY=vy*a.top*1.23;
-    const rails=new Set(), potted=[], frames=[], sounds=[[0,"cue"]];
-    let first=null, after=false, crossed=false, kitchen=false, tick=0;
+    const rails=new Set(), potted=[], frames=[], sounds=[[0,"cue"]], drops=[];
+    let first=null, after=false, crossed=false, kitchen=false, tick=0,lastHit=0;
     function sound(kind) {
-      if (record && (tick-sounds.at(-1)[0]>=10 || kind==="pocket")) sounds.push([tick,kind]);
+      if (record && tick-lastHit>=10) { sounds.push([tick,kind]);lastHit=tick; }
     }
     world.on("pre-solve",c=>{
       const x=c.getFixtureA().getBody().getUserData(), y=c.getFixtureB().getBody().getUserData();
-      c.setRestitution(x<0 || y<0 ? .82 : .95);
+      const railHit=x<0||y<0;
+      const normal=c.getWorldManifold(null).normal;
+      const a=c.getFixtureA().getBody().getLinearVelocity(),b=c.getFixtureB().getBody().getLinearVelocity();
+      const impact=Math.abs((a.x-b.x)*normal.x+(a.y-b.y)*normal.y)/scale;
+      c.setRestitution(railHit ? .838-Math.min(.128,.024*impact) : .96-Math.min(.045,.006*impact));
       c.setFriction(x<0 || y<0 ? .18 : .046);
     });
     world.on("post-solve",(c,impulse)=>{
@@ -105,7 +128,9 @@
         if (impulse.normalImpulses[0]>.12) sound("clack");
       }
     });
-    const frame=()=>frames.push(bodies.map(b=>b ? [Math.round(b.getPosition().x*1000),Math.round(b.getPosition().y*1000),Math.round(b.getAngle()*100)] : null));
+    const frame=()=>frames.push(bodies.map((b,i)=>b
+      ? [Math.round(b.getPosition().x*1000),Math.round(b.getPosition().y*1000),Math.round(b.getAngle()*100)]
+      : drops[i]?descending(drops[i],tick):null));
     if(record)frame();
     for (tick=1;tick<=6000;tick++) {
       world.step(dt,12,5);
@@ -114,8 +139,14 @@
         const b=bodies[i]; if(!b) continue;
         const x=b.getPosition().x/scale,y=b.getPosition().y/scale;
         if (!i && x>=head) crossed=true;
-        if (falling(x,y)) {
-          potted.push(i); sound("pocket"); world.destroyBody(b); bodies[i]=null; continue;
+        const well=wellAt(x,y);
+        if (well) {
+          if(record){
+            const v=b.getLinearVelocity();
+            drops[i]={x,y,well,tick,vx:v.x/scale,vy:v.y/scale,spin:b.getAngle(),omega:b.getAngularVelocity()};
+            sounds.push([tick+28,"pocket"]);
+          }
+          potted.push(i);world.destroyBody(b);bodies[i]=null;continue;
         }
         // Cloth slip is v minus the rolling surface speed. A solid sphere has I = 2/5 m r².
         const velocity=b.getLinearVelocity();
@@ -136,8 +167,11 @@
       if (record && (tick%6===0 || !moving)) frame();
       if (!moving) break;
     }
+    // Finish sinking on the replay clock, without advancing any resting balls.
+    while(record && drops.some(d=>tick-d.tick<.24/dt)){tick+=6;frame();}
+    sounds.sort((a,b)=>a[0]-b[0]);
     return {balls:bodies.map(b=>b?[b.getPosition().x/scale,b.getPosition().y/scale]:null),
-      first,after,kitchen,rails:rails.size,potted,frames,sounds,duration:record?(frames.length-1)*14:0};
+      first,after,kitchen,rails:rails.size,potted,frames,sounds,duration:record?(frames.length-1)*20:0};
   }
   function settle(g,r,a) {
     if(snooker)return rules.settle(g,r,a);

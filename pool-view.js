@@ -3,7 +3,7 @@ window.createPoolView = function (canvas,engine) {
   const T=THREE, {W,H,R,wells,cushions,jaw,head,snooker}=engine, scene=new T.Scene();
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
   renderer.setPixelRatio(Math.min(2,devicePixelRatio));
-  const ortho=new T.OrthographicCamera(), eye=new T.PerspectiveCamera(51,1,.006,16);
+  const ortho=new T.OrthographicCamera(), eye=new T.PerspectiveCamera(51,1,.006,40);
   const up=new T.Vector3(0,1,0), floor=new T.Plane(up,-R), ray=new T.Raycaster();
   const palette=["#fffbea","#f6bd10","#1665cc","#de302c","#6b3e9f","#ff7114","#138650","#9c2134","#11161e"];
   const colors=snooker?["#fff9e6",...Array(15).fill("#d21924"),"#ffc923","#00985f","#8a4926","#165ac2","#f48ba7","#090c12"]:
@@ -23,7 +23,18 @@ window.createPoolView = function (canvas,engine) {
   const box=(w,h,d,m,x,y,z,p)=>add(new T.BoxGeometry(w,h,d),m,x,y,z,p);
   const disc=(r,h,m,x,y,z)=>add(new T.CylinderGeometry(r,r,h,48),m,x,y,z);
   const plane=(w,h,m,x,y,z,p)=>{const obj=add(new T.PlaneGeometry(w,h),m,x,y,z,p);obj.rotation.x=-Math.PI/2;return obj;};
-  const lamp=new T.DirectionalLight(0xfff7ed,1.53);lamp.position.set(-1.6,4,-1.5);
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  const lamp=new T.DirectionalLight(0xfff7ed,1.53);
+  lamp.target.position.set(W/2,0,H/2);scene.add(lamp.target);
+  lamp.position.copy(lamp.target.position).add(new T.Vector3(-1.65,4,-1.25));
+  lamp.castShadow=true;
+  const mapSize=Math.min(renderer.capabilities.maxTextureSize,canvas.clientWidth<650?1024:2048);
+  lamp.shadow.mapSize.set(mapSize,mapSize);
+  const cover=Math.hypot(W,H)/2+.18;
+  Object.assign(lamp.shadow.camera,{left:-cover,right:cover,bottom:-cover,top:cover,near:1,far:9});
+  lamp.shadow.camera.updateProjectionMatrix();
+  lamp.shadow.bias=-.00009;lamp.shadow.normalBias=.00045;
   scene.add(lamp,new T.HemisphereLight(0xffffff,0x9ab7ad,1.73));
   const rim=new T.DirectionalLight(0xe7f2ff,.51);rim.position.set(1.4,2,.7);scene.add(rim);
   function grain(ctx,w,h,amount) {
@@ -78,6 +89,8 @@ window.createPoolView = function (canvas,engine) {
   const slate=solid(cloth,0,0,new T.MeshBasicMaterial({map:felt}));
   const {uv,position}=slate.geometry.attributes;
   for(let i=0;i<uv.count;i++)uv.setXY(i,position.getX(i)/W,1+position.getY(i)/H);
+  const receiver=add(slate.geometry,new T.ShadowMaterial({opacity:.35,depthWrite:false}),0,.00015,0);
+  receiver.rotation.x=-Math.PI/2;receiver.receiveShadow=true;
   const wood=mat(0xffffff,54);
   wood.map=texture(1024,256,(c,w,h)=>{
     c.fillStyle="#542d21";c.fillRect(0,0,w,h);
@@ -105,7 +118,7 @@ window.createPoolView = function (canvas,engine) {
   for(const [x,y,u,w] of cushions) {
     const long=y===w, dx=long?0:(x<0?-1:1),dy=long?(y<0?-1:1):0;
     const r=jaw-.004;
-    solid(rounded(x-r,y-r,u-x+2*r,w-y+2*r,r),.005,.031,rail,.004);
+    solid(rounded(x-r,y-r,u-x+2*r,w-y+2*r,r),.005,.031,rail,.004).castShadow=true;
     // A narrow piping seam follows the fold where the cushion meets the wooden rail.
     const seam=add(new T.CylinderGeometry(.0013,.0013,long?u-x:w-y,10),trim,
       (x+u)/2+dx*(jaw-.007),.040,(y+w)/2+dy*(jaw-.007));
@@ -151,8 +164,8 @@ window.createPoolView = function (canvas,engine) {
     add(new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),32),wood,x,0,z);
     for(const y of [-.789,-.422,-.31])disc(y<-.5?.104:.125,.013,gold,x,y,z);
   }
-  const room=buildPoolHall({T,W,H,scene,texture,grain,plane});
-  const shadow=new T.MeshBasicMaterial({transparent:true,depthWrite:false,map:texture(128,128,c=>{
+  const floorMesh=buildPoolHall({T,W,H,scene,texture,grain,plane});
+  const shadow=new T.MeshBasicMaterial({opacity:.8,transparent:true,depthWrite:false,map:texture(128,128,c=>{
     const g=c.createRadialGradient(64,64,5,64,64,64);
     g.addColorStop(0,"#001b15f5");g.addColorStop(.54,"#001b15aa");g.addColorStop(1,"#001b1500");c.fillStyle=g;c.fillRect(0,0,128,128);
   })});
@@ -171,24 +184,14 @@ window.createPoolView = function (canvas,engine) {
       else for(let x=0;x<w;x+=85){c.fillStyle="#b33127";c.beginPath();c.arc(x,128,9,0,7);c.fill();}
     });
     const ball=add(new T.SphereGeometry(R,56,40),material);
-    const shade=plane(.092,.092,shadow,0,.0004,0);
+    ball.castShadow=ball.receiveShadow=true;
+    const shade=plane(3.1*R,3.1*R,shadow,0,.0004,0);
     return {ball,shade};
   });
   const cue=new T.Group();scene.add(cue);
-  const shaftShade=plane(1.43,.062,new T.MeshBasicMaterial({transparent:true,depthWrite:false,
-    map:texture(128,64,(c,w,h)=>{
-      const g=c.createLinearGradient(0,0,0,h);
-      g.addColorStop(0,"#041a1000");g.addColorStop(.5,"#041a1070");g.addColorStop(1,"#041a1000");
-      c.fillStyle=g;c.fillRect(0,0,w,h);
-      c.globalCompositeOperation="destination-in";
-      const fade=c.createLinearGradient(0,0,w,0);
-      fade.addColorStop(0,"#0000");fade.addColorStop(.7,"#000a");fade.addColorStop(.98,"#000");fade.addColorStop(1,"#0000");
-      c.fillStyle=fade;c.fillRect(0,0,w,h);
-    })
-  }),0,.0003,0);
   function shaft(from,to,r,s,m){
     const part=add(new T.CylinderGeometry(r,s,to-from,24),m,0,(from+to)/2,0,cue);
-    part.rotation.y=.25;
+    part.rotation.y=.25;part.castShadow=true;
   }
   const ash=mat(0xffffff,44);
   ash.map=texture(512,1024,(c,w,h)=>{
@@ -213,6 +216,35 @@ window.createPoolView = function (canvas,engine) {
     l.geometry.dispose();l.geometry=new T.BufferGeometry().setFromPoints([new T.Vector3(x,R,y),new T.Vector3(u,R,w)]);l.computeLineDistances();
   }
   let portrait=false,first=false,previous=null;
+  const target=new T.Vector3(), direction=new T.Vector3(), axis=new T.Vector3();
+  function camera(data,aspect,cx,cy,lift){
+    // Ease out along the original line of sight. A separate azimuth lets us walk
+    // around the table without steering the cue or rolling the horizon.
+    const mix=T.MathUtils.lerp, yaw=data.lookAngle;
+    const x=Math.cos(yaw),z=Math.sin(yaw);
+    const close=Math.max(1,data.zoom);
+    const near=.55/Math.pow(close,.72), height=data.eyeHeight;
+    const ahead=.29/close;
+    const pitch=mix(Math.atan2(height,near+ahead),1.02,lift);
+    const cp=Math.cos(pitch),sp=Math.sin(pitch);
+    eye.aspect=aspect;
+    eye.fov=mix((portrait?67:49)/Math.pow(close,.19),portrait?63:49,lift);
+    const ty=Math.tan(eye.fov*Math.PI/360)*.94,tx=ty*aspect;
+    // Fit the *near* corners as well as the far ones at every orbit angle.
+    let fit=0;
+    const smoothMax=(a,b)=>(a+b+Math.hypot(a-b,.09))/2;
+    for(const u of [-W/2-.145,W/2+.145])for(const v of [-H/2-.145,H/2+.145]){
+      const along=u*x+v*z, across=u*z-v*x;
+      const depth=along*cp-.06*sp;
+      fit=smoothMax(fit,Math.max(Math.abs(across)/tx-depth,(Math.abs(along)*sp+.06*cp)/ty-depth));
+    }
+    const distance=mix(Math.hypot(near+ahead,height),fit,lift);
+    target.set(mix(cx+ahead*x,W/2,lift),0,mix(cy+ahead*z,H/2,lift));
+    direction.set(-x*cp,sp,-z*cp);
+    eye.position.copy(target).addScaledVector(direction,distance);
+    eye.lookAt(target);
+    eye.updateProjectionMatrix();
+  }
   function draw(data) {
     previous=data;
     const {positions,angle,showAim,power,side,top,moving}=data;
@@ -220,9 +252,11 @@ window.createPoolView = function (canvas,engine) {
     if(!w||!h)return;
     const aspect=w/h;
     if (canvas.width!==Math.floor(w*renderer.getPixelRatio()) || canvas.height!==Math.floor(h*renderer.getPixelRatio())) renderer.setSize(w,h,false);
-    portrait=aspect<.94;first=data.first;room.visible=!first||data.lift>.72;
+    portrait=aspect<.94;first=data.first;
     const a=Math.max((portrait?H:W)+.36,((portrait?W:H)+.36)*aspect)/2;
     const lift=data.lift||0, zoom=(data.zoom||1)*(1-lift)+lift;
+    floorMesh.material.opacity=first?T.MathUtils.smoothstep(lift,.04,.52):1;
+    floorMesh.visible=floorMesh.material.opacity>0;
     const half=a/zoom;
     const center=data.focus||[W/2,H/2];
     const bound=(v,size,r)=>Math.max(Math.min(size/2,r-.16),Math.min(Math.max(size/2,size-r+.16),v));
@@ -230,17 +264,7 @@ window.createPoolView = function (canvas,engine) {
     ortho.position.set(fx,4,fy);ortho.up.set(portrait?1:0,0,portrait?0:-1);ortho.lookAt(fx,0,fy);
     const x=Math.cos(angle),y=Math.sin(angle),[cx,cy]=data.origin||positions[0]||[W/2,H/2];
     if (first) {
-      eye.aspect=aspect;eye.fov=portrait?67:49;
-      const near=.55/zoom,height=data.eyeHeight;
-      const here=new T.Vector3(cx-near*x,height,cy-near*y);
-      const watch=new T.Vector3(cx+.29*x,0,cy+.29*y);
-      eye.position.copy(here);eye.lookAt(watch);
-      // Pivot about the line of sight rather than interpolating through the table.
-      eye.quaternion.slerp(ortho.quaternion,lift);
-      const distance=here.distanceTo(watch)*(1-lift)+a/aspect/Math.tan(eye.fov*Math.PI/360)*lift;
-      watch.lerp(new T.Vector3(W/2,0,H/2),lift);
-      eye.position.set(0,0,distance).applyQuaternion(eye.quaternion).add(watch);
-      eye.updateProjectionMatrix();
+      camera(data,aspect,cx,cy,lift);
       scene.background=panorama.image?panorama:new T.Color(0x211c18);
     } else {
       scene.background=new T.Color(0x191817);
@@ -250,25 +274,30 @@ window.createPoolView = function (canvas,engine) {
     balls.forEach(({ball,shade},i)=>{
       const p=positions[i];ball.visible=shade.visible=!!p;if(!p)return;
       const fall=p[3]||0;
-      ball.position.set(p[0],R-.093*fall*fall,p[1]);shade.visible=!fall;shade.position.set(p[0]+.005,.0005,p[1]+.006);
-      if(moving && ball.last){
+      ball.position.set(p[0],R-.133*fall,p[1]);
+      ball.material.color.setScalar(1-.97*fall);
+      ball.material.reflectivity=.33*(1-fall);
+      shade.visible=fall<.15;shade.position.set(p[0],.0005,p[1]);
+      shade.scale.setScalar(Math.max(0,1-fall*7));
+      if(moving && !data.returning && ball.last){
         const du=p[0]-ball.last[0],dv=p[1]-ball.last[1];
-        ball.rotateOnWorldAxis(new T.Vector3(dv,0,-du).normalize(),Math.hypot(du,dv)/R);
+        ball.rotateOnWorldAxis(axis.set(dv,0,-du).normalize(),Math.hypot(du,dv)/R);
         ball.rotateOnWorldAxis(up,(ball.last[2]||0)-(p[2]||0));
-      } else if(!moving) {
-        ball.rotation.set(0,first? -Math.PI/2-angle:portrait?Math.PI/2:0,0);
-        ball.rotateX(first?-.27:-Math.PI/2);
+      } else {
+        if(data.returning)ball.rest??=ball.quaternion.clone();
+        else ball.rest=null;
+        ball.rotation.set(0,first? -Math.PI/2-data.lookAngle:portrait?Math.PI/2:0,0);
+        ball.rotateX(first?-Math.atan2(eye.position.y,Math.hypot(eye.position.x-p[0],eye.position.z-p[1])):-Math.PI/2);
+        if(ball.rest)ball.quaternion.slerp(ball.rest,1-data.returning);
       }
       ball.last=p;
     });
-    cue.visible=shaftShade.visible=showAim&&!moving;
-    aim.visible=cue.visible&&data.guide!=="off";
-    if(cue.visible) {
+    cue.visible=showAim&&!moving&&(!first||lift<.7);
+    aim.visible=showAim&&!moving&&data.guide!=="off";
+    if(cue.visible||aim.visible) {
       const off=.037+power*.19;
       cue.position.set(cx-x*off-side*y*.014,R+.003+top*.014,cy-y*off+side*x*.014);
       cue.quaternion.setFromUnitVectors(up,new T.Vector3(-x,.085,-y).normalize());
-      shaftShade.position.set(cue.position.x-.715*x+.012,.0003,cue.position.z-.715*y+.012);
-      shaftShade.rotation.order="YXZ";shaftShade.rotation.y=-angle;
       let t={short:.32,medium:.86,full:3}[data.guide]||0,hit=null;
       const stop=(px,py,r)=>{
         const dx=px-cx,dy=py-cy,d=dx*x+dy*y,f=r*r-(dx*y-dy*x)**2;
@@ -310,7 +339,7 @@ window.createPoolView = function (canvas,engine) {
       for(const key of ["map","bumpMap"])if(o.material[key])assets.add(o.material[key]);
     });
     for(const a of assets)a.dispose();
-    renderer.dispose();
+    lamp.shadow.dispose();renderer.dispose();
   }
   return {draw,point,colors,dispose};
 };

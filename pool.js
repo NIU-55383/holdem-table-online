@@ -14,7 +14,11 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g,c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
   $("name").value = localStorage.getItem("boardclub-name") || "玩家一";
   $("guest").value = "玩家二";
-  let selected="third", eyeHeight=.245, zoom=1, focus=null, pull=null;
+  let selected="third", stance=0, orbit=0, zoom=1, focus=null, pull=null;
+  const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+  const smooth=t=>t*t*t*(10+t*(-15+6*t));
+  const standing=()=>smooth(Math.max(0,stance));
+  const looking=()=>angle+orbit*smooth(clamp((stance-.25)/.4,0,1));
   const guideLabels={off:"关闭 / Off", short:"短 / Short", medium:"中 / Medium", full:"全长 / Full"};
   function localState(seats,perspective=selected,guide=$("guide").value,kind=variant) {
     const names=[$("name").value.trim()||"玩家一",$("guest").value.trim()||"玩家二",$("guest3").value.trim()||"玩家三"];
@@ -49,15 +53,20 @@
     $("no").onclick=()=>{ $("confirm").close(); action(false); };
     if(!$("confirm").open) $("confirm").showModal();
   }
-  const bgm=new Audio("pool-lounge.mp3");
-  bgm.loop=true;
+  const playlist=["pool-after-hours.mp3","pool-lounge.mp3"];
+  const bgm=new Audio(playlist[0]);
+  let trackIndex=0;
+  bgm.onended=()=>{
+    trackIndex=(trackIndex+1)%playlist.length;
+    bgm.src=playlist[trackIndex];syncMusic();
+  };
   let musicOn=localStorage.getItem("pool-music")!=="off", unlocked=false, hitBuffer;
   fetch("pool-hits.mp3").then(r=>r.arrayBuffer()).then(bytes=>
     new OfflineAudioContext(1,1,44100).decodeAudioData(bytes)).then(b=>hitBuffer=b).catch(()=>null);
   const clips={cue:[.552,.117,1.7,3],clack:[.702,.151,1,1.15],rail:[5.622,.19,.72,1.4],pocket:[.88,.30,.75,3]};
   function syncMusic(){
     $("music").setAttribute("aria-pressed",String(musicOn));
-    bgm.volume=.32*audio.volume;
+    bgm.volume=(trackIndex ? .32 : .42)*audio.volume;
     if(unlocked&&musicOn&&!audio.muted&&game()&&!document.hidden){
       if(bgm.paused)bgm.play().catch(()=>{});
     }else bgm.pause();
@@ -147,7 +156,7 @@
     const revision=game()?.revision!==next.game?.revision;
     const oldRequest=state.pending?.id;
     if(change || revision || oldRequest!==next.pending?.id) $("confirm").close();
-    if(change){ replay=null;eyeHeight=.245;zoom=1;focus=null; $("setup").close(); $("chat").close(); }
+    if(change){ replay=null;stance=orbit=0;zoom=1;focus=null; $("setup").close(); $("chat").close(); }
     if(change)$("ledger").close();
     useTable(next.variant);
     state=next;waiting=false;persist();
@@ -169,72 +178,74 @@
   const busy=()=>!!replay || waiting || performance.now()<until;
   const canPlay=()=>!busy() && game()?.phase==="playing" && !state.control?.paused && !state.pending &&
     (state.local || (connected && game().current===state.you && !state.seats[state.you]?.auto));
-  function closest(g){
-    const d=i=>Math.hypot(g.balls[i][0]-cue[0],g.balls[i][1]-cue[1]);
+  function closest(g,from=cue){
+    const d=i=>Math.hypot(g.balls[i][0]-from[0],g.balls[i][1]-from[1]);
     return E.targets(g).sort((a,b)=>d(a)-d(b))[0];
   }
+  function startingAngle(g){
+    if(g?.phase!=="playing"||g.hand==="break")return 0;
+    const from=g.balls[0];
+    const nearest=E.snooker&&!g.revision?[g.balls[15][0],g.balls[15][1]+1.55*E.R]:g.balls[closest(g,from)];
+    return Math.atan2(nearest[1]-from[1],nearest[0]-from[0]);
+  }
   function resetShot() {
-    clearPull();placing=false;side=top=0; cue=game()?.balls[0];
-    angle=0;
-    const g=game();
-    if(g?.phase==="playing" && g.hand!=="break"){
-      const nearest=E.snooker&&!g.revision?[g.balls[15][0],g.balls[15][1]+1.55*E.R]:g.balls[closest(g)];
-      angle=Math.atan2(nearest[1]-cue[1],nearest[0]-cue[0]);
-    }
-    focus=null;
-    if(state.perspective!=="first")zoom=1;
+    clearPull();placing=false;side=top=0;cue=game()?.balls[0];
+    angle=startingAngle(game());
+    focus=null;zoom=1;orbit=0;
+    stance=game()?.phase==="over"?1:0;
   }
   function draw() {
     const positions=replay?.positions || (game() || E.createGame()).balls.slice();
     if(!replay && cue) positions[0]=cue;
     view.draw({positions,angle,side,top,first:state.perspective==="first"&&!placing,
-      eyeHeight,zoom:placing?1:zoom,focus,guide:state.guide,lift:replay?.lift||0,power:Number($("power").value)/100,
-      moving:!!replay,origin:replay?.origin,showAim:canPlay()&&!placing});
+      eyeHeight:.245+.125*Math.min(0,stance),lookAngle:replay?.yaw??looking(),
+      zoom:placing?1:zoom,focus,guide:state.guide,lift:replay?.lift??(state.perspective==="first"&&!placing?standing():0),power:Number($("power").value)/100,
+      moving:!!replay,returning:replay?.settle,origin:replay?.origin,showAim:canPlay()&&!placing});
   }
   function play(data,before=game()) {
-    const {frames,duration,sounds}=data, origin=frames[0][0].slice(0,2).map(x=>x/10000);
+    const {frames,duration,sounds}=data;
+    const origin=frames[0][0].slice(0,2).map(x=>x/10000);
+    $("notice").hidden=true;
     clearPull();
     const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const shot=replay={origin,before}, start=performance.now();
-    const drops=[];
-    frames[0].forEach((p,i)=>{
-      if(!p||frames.at(-1)[i])return;
-      const n=frames.findIndex(frame=>!frame[i]);
-      const [x,y]=frames[n-1][i].map(v=>v/10000);
-      const d=w=>Math.hypot(w.x-x,w.y-y);
-      const well=E.wells.reduce((a,b)=>d(a)<d(b)?a:b);
-      drops.push({i,n,x,y,well});
-    });
-    if(frames[1]?.[0]) angle=Math.atan2(frames[1][0][1]-frames[0][0][1],frames[1][0][0]-frames[0][0][0]);
+    const initial=state.perspective==="first"?standing():0;
+    const yaw=looking(), shot=replay={origin,before,yaw,lift:initial}, start=performance.now();
+    const rise=Math.min(870,duration*.8), returnTime=reduced ? 0 : state.perspective==="first" ? 850 : 440;
+    const turnStart=Math.max(rise,duration-510);
     placing=false;let index=0;
     function frame(){
       if(replay!==shot)return;
       const elapsed=performance.now()-start;
-      const returnTime=reduced?0:440;
       if(elapsed>=duration+returnTime){
         replay=null;resetShot();render();return;
       }
-      const t=Math.min(1,elapsed/Math.min(400,duration*.65));
-      shot.lift=reduced?1:t*t*(3-2*t);
+      const t=clamp(elapsed/rise,0,1);
+      shot.lift=reduced?1:initial+(1-initial)*smooth(t);
+      // Rotate towards the next line only when standing, without crossing the long way round.
+      if(elapsed>=turnStart&&!reduced&&state.perspective==="first"){
+        if(shot.turn===undefined){
+          const next=game();
+          const delta=startingAngle(next)-yaw;
+          shot.turn=Math.atan2(Math.sin(delta),Math.cos(delta));
+        }
+        shot.yaw=yaw+shot.turn*smooth(clamp((elapsed-turnStart)/(duration-turnStart+returnTime*.84),0,1));
+      }
       if(elapsed>=duration){
         if(!shot.returning){
           shot.returning=true; resetShot();
           shot.positions=game().balls;shot.origin=cue;
         }
         const f=(elapsed-duration)/returnTime;
-        shot.lift=1-f*f*(3-2*f);
+        shot.settle=smooth(f);
+        shot.lift=game().phase==="over"&&state.perspective==="first"?1:1-shot.settle;
         draw();requestAnimationFrame(frame);return;
       }
       const pos=elapsed/duration*(frames.length-1), n=Math.floor(pos), f=pos-n;
       shot.positions=frames[n].map((a,i)=>{
         if(!a)return null;
         const b=frames[n+1][i]||a;
-        return a.map((x,k)=>(x+(b[k]-x)*f)/(k===2?100:10000));
+        return a.map((x,k)=>(x+((b[k]??x)-x)*f)/(k===2?100:10000));
       });
-      for(const {i,n,x,y,well} of drops){
-        const f=(pos-n+1)/8;
-        if(f>=0&&f<=1)shot.positions[i]=[x+(well.x-x)*f,y+(well.y-y)*f,0,f];
-      }
       while(index<sounds.length && sounds[index][0]<=pos*6){
         const [tick,kind]=sounds[index++]; if(pos*6-tick<22)audio.play(kind);
       }
@@ -256,7 +267,8 @@
   function controls() {
     $("above").setAttribute("aria-pressed",String(selected==="third"));
     $("first").setAttribute("aria-pressed",String(selected==="first"));
-    $("perspective").textContent=state.perspective==="first"?"第一人称 / First person":"第三人称 / Top view";
+    $("perspective").textContent=state.perspective!=="first"?"第三人称 / Top view":stance>=.65&&!placing?"绕桌观察 / Orbit":"第一人称 / First person";
+    if(placing)$("perspective").textContent="摆球 / Placement";
     $("place").setAttribute("aria-pressed",String(placing));
     $("place").querySelector("span").textContent=placing?"取消摆球 / Cancel":"摆白球 / Place cue";
     $("degree").value=(angle*180/Math.PI).toFixed(2)+"°";
@@ -430,17 +442,23 @@
   function magnify(ratio,e){
     if(!game()||busy()||placing||pull)return;
     const prev=zoom;
-    zoom=Math.max(1,Math.min(state.perspective==="first"?1.55:2.8,zoom*ratio));
-    if(zoom===prev)return;
-    if(state.perspective!=="first"){
-      const p=view.point(e), base=focus||[E.W/2,E.H/2];
-      focus=p.map((v,i)=>base[i]+(v-base[i])*(1-prev/zoom));
+    if(state.perspective==="first"){
+      const distance=clamp(Math.log(zoom)-Math.max(0,stance)+Math.log(ratio),-1,Math.log(2.75));
+      zoom=Math.exp(Math.max(0,distance));
+      stance=distance<0?-distance:Math.min(0,stance);
+      if(stance<=.25)orbit=0;
+      controls();return;
     }
+    zoom=clamp(zoom*ratio,1,2.8);
+    if(zoom===prev)return;
+    const p=view.point(e), base=focus||[E.W/2,E.H/2];
+    focus=p.map((v,i)=>base[i]+(v-base[i])*(1-prev/zoom));
     draw();
   }
   table.addEventListener("wheel",e=>{
     if(!game()||placing)return;
-    e.preventDefault();magnify(Math.exp(-e.deltaY*.0014),e);
+    const pixels=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?table.clientHeight:1);
+    e.preventDefault();magnify(Math.exp(-pixels*(state.perspective==="first" ? .0024 : .0014)),e);
   },{passive:false});
   table.onpointerdown=e=>{
     if(!game()||busy()||pull||e.button!==0)return;
@@ -481,9 +499,16 @@
     if(!axis&&Math.hypot(dx,dy)<4)return;
     fingers.set(e.pointerId,e);
     if(state.perspective==="first"){
-      axis||=Math.abs(dx)>Math.abs(dy)?"aim":"height";
+      axis||=Math.abs(dx)>Math.abs(dy)?(stance>=.65?"orbit":"aim"):"height";
       if(axis==="aim")rotate(angle+dx*.004/zoom);
-      else {eyeHeight=Math.max(.14,Math.min(.40,eyeHeight-dy*.0017));draw();}
+      else if(axis==="orbit"){
+        const next=orbit+dx*Math.PI*2/Math.max(320,table.clientWidth*.85);
+        orbit=Math.atan2(Math.sin(next),Math.cos(next));draw();
+      }else {
+        stance=clamp(stance-dy/Math.min(160,table.clientHeight*.42),-1,1);
+        if(stance<=.25)orbit=0;
+        controls();
+      }
     }else {axis="aim";aimAt(e);}
   };
   function spin(x,y) {
@@ -546,7 +571,7 @@
   };
   $("above").onclick=()=>{selected="third";controls();};
   $("first").onclick=()=>{selected="first";controls();};
-  $("place").onclick=()=>{placing=!placing;render();};
+  $("place").onclick=()=>{placing=!placing;$("notice").hidden=true;render();};
   $("resign").onclick=()=>confirmAction("确定认输？ / Resign this rack?",yes=>{
     if(!yes)return;
     if(!state.local)return send({type:"resign"});

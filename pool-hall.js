@@ -15,12 +15,15 @@ window.buildPoolHall=function({T,W,H,scene,texture,grain,plane}){
       }
     }
     grain(c,w,h,9);
-    for(const [x,y] of [[768,768]]){
-      c.save();c.translate(x,y);c.scale((W+.65)*64/180,(H+.48)*64/180);
+    {
+      c.save();c.translate(w/2,h/2);c.scale((W+.65)*64/180,(H+.48)*64/180);
       const g=c.createRadialGradient(0,0,60,0,0,225);
       g.addColorStop(0,"#050707ef");g.addColorStop(.68,"#070504cc");g.addColorStop(1,"#110a0700");
       c.fillStyle=g;c.fillRect(-225,-225,450,450);c.restore();
     }
   });
-  return plane(12,12,flat({map:floor}),0,-.85,0,hall);
+  floor.wrapS=floor.wrapT=T.RepeatWrapping;
+  floor.repeat.set(3,3);
+  floor.anisotropy=8;
+  return plane(36,36,flat({map:floor,transparent:true,depthWrite:false}),0,-.85,0,hall);
 };

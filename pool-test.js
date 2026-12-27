@@ -19,7 +19,8 @@ test("57.15 mm ball, 84/86 mm jaw clearance, centre pot and glancing jaw rejecti
   const aim=offset=>E.simulate(balls([E.W/2+offset,.22]),{...shot,angle:-Math.PI/2,power:.26});
   assert.deepEqual(aim(0).potted,[0]);
   const glance=aim(.04);
-  assert(glance.balls[0] && glance.balls[0][1]>E.R);
+  assert(glance.balls[0] && glance.balls[0][1]>=E.R-.0001); // solver contact tolerance
+  assert.deepEqual(glance.potted,[]);
   assert(glance.sounds.some(([,kind])=>kind==="rail"));
 });
 const S=E.forGame("snooker");
@@ -119,6 +120,21 @@ test("speed, draw, follow and opposite side spin change physical trajectories",(
   const hit=side=>E.simulate(balls([.8,.3]),{...shot,angle:-Math.PI/2,side,power:.33}).balls[0][0];
   assert(hit(-1)<.75 && hit(1)>.85);
   assert(Math.abs(hit(0)-.8)<1e-6);
+});
+test("both tables record a complete physical drop at each pocket even on the last moving ball",()=>{
+  for(const table of [E,S])for(const [x,y] of table.pockets){
+    const dx=x===0?-.2:x===table.W?.2:0,dy=y?.2:-.2;
+    const balls=[[x-dx,y-dy]], a={...shot,angle:Math.atan2(dy,dx),power:.3};
+    const r=table.simulate(balls,a),frames=r.frames.map(f=>f[0]);
+    const drop=frames.filter(f=>f?.length===4);
+    assert(drop.length>=10);
+    assert.equal(drop[0][3],0);assert.equal(drop.at(-1)[3],10000);
+    assert(drop.every((p,i)=>!i||p[3]>=drop[i-1][3]));
+    assert.equal(frames.at(-1),null);
+    assert.equal(r.duration,(r.frames.length-1)*20);
+    assert(r.sounds.some(([tick,k])=>k==="pocket"&&tick*1000/300<r.duration));
+    assert.deepEqual(r.balls,table.simulate(balls,a,false).balls);
+  }
 });
 test("six pocket capture zones and cut shots",()=>{
   for(const [x,y] of E.pockets){

@@ -2,7 +2,7 @@
 
 当前仓库提供九个游戏入口：德州扑克、卡坦岛（基础版、航海家十三张地图、城市与骑士）、桥牌、五子棋（双人或三人）、中国象棋、真心话大冒险、百万美金、政变（Coup）、台球（中式八球、斯诺克）。代码直接维护在本 GitHub 仓库，不再通过解压上传包更新。
 
-台球：保留所有 `pool*` 文件（含 `pool-snooker.js`、`pool-club.png`、`pool-hall.js`、`pool-lounge.mp3`、`pool-hits.mp3`）、`vendor/planck*`、`vendor/three*` 及授权文件，更新首页、规则、房间存档、`duel-server.js` 与 `server.js`。重启后验证 `/pool-ws`、三人斯诺克、罚分与逐杆记分表、机器人、同机轮换、双视角及 H 码联机。五子棋入口内检查双人、三人切换及 Y 码旧房间。
+台球：保留所有 `pool*` 文件（含 `pool-snooker.js`、`pool-club.png`、`pool-hall.js`、`pool-after-hours.mp3`、`pool-lounge.mp3`、`pool-hits.mp3`）、`vendor/planck*`、`vendor/three*` 及授权文件，更新首页、规则、房间存档、`duel-server.js` 与 `server.js`。重启后验证 `/pool-ws`、三人斯诺克、罚分与逐杆记分表、机器人、同机轮换、双视角、绕桌观察、入袋动画及 H 码联机。五子棋入口内检查双人、三人切换及 Y 码旧房间。
 
 大富翁的入口、联机服务、程序、图片、专用库、研究资料和测试已移除。
 

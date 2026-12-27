@@ -19,7 +19,7 @@
           ["可以同机轮流、与机器人对战，或建房邀请好友并用机器人补位。开局前选第一人称或第三人称、辅助线长度（关、短、中、全长），全桌共用，局中锁定。","Share a device, play against bots or invite friends to a room and fill open seats with bots. Pick first person or top view and a guide length (off, short, medium or full) before play. These settings are fixed for everyone during the frame."]
         ]},
         {id:"aim", title:["瞄准、力度与加塞","Aim, power & spin"], paragraphs:[
-          ["第三人称俯视时点球桌瞄准。第一人称左右拖动转向，上滑站起、下滑俯身。双指或滚轮缩放，左右箭头和刻度条微调。出杆后镜头拉远，球停后回到瞄准位。","Top view: tap to aim. First person: drag sideways to aim, up to stand or down to lean in. Pinch or scroll to zoom and use the scale or arrows to fine-tune aim. The camera pulls back after each shot and returns as play settles."],
+          ["第三人称俯视时点球桌瞄准。第一人称俯身时左右滑动瞄准，上滑站起看全桌，站高后左右滑动绕桌观察，不改变击球方向。下滑回到瞄准线。双指或滚轮缩放，箭头和刻度条微调。","Top view: tap to aim. First person: drag sideways to aim, up to stand and see all six pockets, then sideways to orbit without changing the shot. Drag down to return to your aim. Pinch or scroll to zoom. Use the arrows or scale to fine-tune aim."],
           ["先选白球击球点，再向右拉力度条，松手出杆。拉回零点、滑到取消键或按 Esc 可取消。键盘用方向键调力度，回车出杆。上方是高杆，下方是低杆，左右加塞改变碰库后的方向。","Choose the tip position, then drag the power bar right and release to shoot. Return to zero, slide onto Cancel or press Esc to abort. With the keyboard, adjust power with arrows and shoot with Enter. Hit above center for follow, below for draw. Side spin changes cushion rebounds."]
         ]},
         {id:"break", title:["中八 · 开球与分组","Heyball: break & groups"], paragraphs:[

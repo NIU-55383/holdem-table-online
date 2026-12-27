@@ -39,6 +39,49 @@ async function main() {
         return {green,bright,checksum,overflow:document.documentElement.scrollWidth-innerWidth};
       });
     }
+    async function checkCamera(page,width,variant){
+      const bounds=await page.evaluate(variant=>{
+        const table=Pool.forGame(variant), canvas=document.createElement("canvas");
+        const original=THREE.WebGLRenderer, shots=[];
+        // Use the real view and camera, but skip GPU draws while sampling the whole orbit.
+        THREE.WebGLRenderer=class extends original {
+          constructor(options){
+            super(options);
+            const render=this.render.bind(this);
+            this.render=(scene,camera)=>{
+              if(canvas.dataset.pot)return render(scene,camera);
+              camera.updateMatrixWorld();
+              for(const well of table.wells){
+                const p=new THREE.Vector3(well.x,0,well.y).project(camera);
+                shots.push(Math.abs(p.x),Math.abs(p.y));
+              }
+            };
+          }
+        };
+        canvas.id="test-camera";
+        canvas.style.cssText="position:fixed;inset:0;z-index:9999;width:100vw;height:55vh";
+        document.body.append(canvas);
+        let view;
+        try{view=createPoolView(canvas,table);}finally{THREE.WebGLRenderer=original;}
+        const pose={positions:table.createGame().balls,angle:0,eyeHeight:.245,zoom:1,first:true,lift:1,showAim:false};
+        for(let i=0;i<24;i++)view.draw({...pose,lookAngle:i*Math.PI/12});
+        if(variant==="heyball"){
+          const balls=Array(16).fill(null);balls[0]=[table.W/2,.65];balls[10]=[table.W/2,.24];
+          const replay=table.simulate(balls,{angle:-Math.PI/2,power:.37,top:0,side:0});
+          const frame=replay.frames.find(f=>f[10]?.[3]>3000);
+          const positions=frame.map(p=>p&&p.map((v,i)=>v/(i===2?100:10000)));
+          canvas.dataset.pot="true";
+          view.draw({...pose,positions,origin:[table.W/2,.34],lift:0,lookAngle:-Math.PI/2,zoom:1.6});
+          window.disposeSample=()=>{view.dispose();canvas.remove();};
+        }else{view.dispose();canvas.remove();}
+        return {length:shots.length,max:Math.max(...shots)};
+      },variant);
+      assert.equal(bounds.length,24*6*2);assert(bounds.max<.96,JSON.stringify(bounds));
+      if(variant==="heyball"){
+        await page.locator("#test-camera").screenshot({path:path.join(out,"pool-"+width+"-drop.png")});
+        await page.evaluate(()=>window.disposeSample());
+      }
+    }
     async function pull(p,abort=false){
       const box=await p.locator("#power").boundingBox(), y=box.y+box.height/2;
       await p.mouse.move(box.x+9,y);await p.mouse.down();
@@ -78,9 +121,24 @@ async function main() {
       await p.mouse.move(x,canvas.y+60,{steps:3});const high=await pixels(p);
       await p.mouse.move(x,canvas.y+10);await p.mouse.up();
       assert.equal((await pixels(p)).checksum,high.checksum);assert.notEqual(b.checksum,high.checksum);
+      assert.match(await p.textContent("#perspective"),/Orbit/);
+      await screenshot("standing");
+      await p.mouse.move(x,canvas.y+110);await p.mouse.down();
+      await p.mouse.move(x+canvas.width*.20,canvas.y+111,{steps:4});await p.mouse.up();
+      assert.equal(await p.textContent("#degree"),aim);
+      assert.notEqual((await pixels(p)).checksum,high.checksum);
+      await screenshot("orbit");
       await p.mouse.wheel(0,-240);await p.waitForTimeout(150);
       assert.notEqual((await pixels(p)).checksum,high.checksum);
       assert.equal(await p.textContent("#degree"),aim);
+      await p.mouse.wheel(0,-900);await p.waitForTimeout(250);
+      await screenshot("near");
+      await p.mouse.wheel(0,1300);await p.waitForTimeout(250);
+      assert.match(await p.textContent("#perspective"),/Orbit/);
+      await p.mouse.move(x,canvas.y+35);await p.mouse.down();
+      await p.mouse.move(x,canvas.y+195,{steps:4});await p.mouse.up();
+      assert.equal(await p.textContent("#degree"),aim);
+      assert.match(await p.textContent("#perspective"),/First person/);
       await p.click("#place");await p.locator("#table").click();
       assert.equal(await p.getAttribute("#place","aria-pressed"),"true");
       await p.click("#place");await p.click("#resetSpin");await p.click("#minus");
@@ -107,6 +165,8 @@ async function main() {
       await p.click("#download");const download=p.waitForEvent("download");
       await p.click('[data-archive="prepare"]');assert((await download).suggestedFilename().startsWith("boardclub-pool-"));
       await p.click('[data-archive="cancel"]');
+      await checkCamera(p,width,"heyball");
+      await checkCamera(p,width,"snooker");
       if(width<600){await p.setViewportSize({width:844,height:390});await screenshot("landscape");assert((await pixels(p)).overflow<=1);}
       await p.close();
     }
@@ -121,6 +181,12 @@ async function main() {
       await p.click("#mode");await p.click("#first");await p.click("#startLocal");
       await p.waitForTimeout(300);const first=await pixels(p);await snap("first");
       assert(first.green>500&&first.overflow<=1&&first.checksum!==top.checksum);
+      const b=await p.locator("#table").boundingBox();
+      await p.mouse.move(b.x+b.width/2,b.y+b.height/2);
+      await p.mouse.wheel(0,900);await p.waitForTimeout(220);
+      await snap("standing");
+      assert.match(await p.textContent("#perspective"),/Orbit/);
+      await p.mouse.wheel(0,-420);await p.waitForTimeout(200);
       await p.focus("#power");await p.keyboard.press("ArrowRight");await p.keyboard.press("Enter");
       await p.waitForSelector("#again:visible");await snap("foul");
       await p.click("#scores");

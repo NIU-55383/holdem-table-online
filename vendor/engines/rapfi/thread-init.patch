@@ -1,0 +1,47 @@
+--- a/search/searchthread.cpp
++++ b/search/searchthread.cpp
+@@ -38,14 +38,16 @@
+     , numaId(Numa::DefaultNumaNodeId)
+     , running(false)
+     , exit(false)
+-#ifdef MULTI_THREADING
+-    , thread(&SearchThread::threadLoop, this)
+-#endif
+     , threads(threadPool)
+ {
+     // Create search data for this thread
+     searchData = threads.searcher()->makeSearchData(*this);
+ 
++#ifdef MULTI_THREADING
++    // Board Club, 2026-12-29: mutex and cv must exist before threadLoop locks them.
++    thread = std::thread(&SearchThread::threadLoop, this);
++#endif
++
+     // Set thread affinity to a specific group if needed
+     if (bindGroup)
+         runTask([](SearchThread &th) {
+@@ -65,9 +67,11 @@
+ SearchThread::~SearchThread()
+ {
+-    exit = true;
+-
+ #ifdef MULTI_THREADING
+-    runTask(nullptr);
++    {
++        std::lock_guard<std::mutex> lock(mutex);
++        exit = true;
++    }
++    cv.notify_one();
+     thread.join();
+ #endif
+ }
+@@ -101,9 +105,6 @@
+     // Check deadlock if we are already in the worker thread
+     assert(std::this_thread::get_id() != thread.get_id());
+ 
+-    if (!running)
+-        return;
+-
+     std::unique_lock<std::mutex> lock(mutex);
+     cv.wait(lock, [&] { return !running; });
+ #endif

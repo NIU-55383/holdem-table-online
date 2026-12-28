@@ -1,6 +1,12 @@
 {
   "rapfi": {
     "version": "0.43.01 / 250615",
+    "linuxBuild": {
+      "archive": "source.tar.gz",
+      "sha256": "22e7ab8f4ce850ff1efd95e6a0a287d977dd66e5b2068e05fd38fb3a51d38efd",
+      "recipe": "gcc-sse41-thread-init-v1",
+      "binary": "rapfi-linux-local"
+    },
     "source": "https://github.com/dhbloo/rapfi/tree/1be1551ced57e38d53ed58f6d74bf6f8b4bdc230",
     "executables": { "win32": "pbrain-rapfi-windows-sse.exe", "linux": "pbrain-rapfi-linux-clang-sse" },
     "files": {

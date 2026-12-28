@@ -12,3 +12,5 @@ vendor/engines/pikafish/*.tmp
 vendor/engines/pikafish/.build-*/
 vendor/engines/pikafish/pikafish-linux-local
 vendor/engines/pikafish/linux-build.json
+vendor/engines/rapfi/rapfi-linux-local
+vendor/engines/rapfi/linux-build.json

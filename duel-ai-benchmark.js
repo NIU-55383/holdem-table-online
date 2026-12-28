@@ -5,12 +5,13 @@ const E = require("./duel-engine"), { startSearch } = require("./duel-bot");
 // A small regression match, not an Elo estimate: alternate colors from the normal opening.
 (async () => {
   const report = { date: new Date().toISOString(), nativeLevel: "easy (200 ms)", previousLevel: "normal", games: [] };
-  for (const type of E.TYPES) for (const nativeSide of [0, 1]) {
+  for (const type of ["gomoku", "xiangqi"]) for (const nativeSide of [0, 1]) {
     const game = E.createGame(type), moves = [], started = Date.now();
     while (game.phase === "playing" && moves.length < 160) {
       const isNative = game.current === nativeSide;
       const result = await startSearch(E.snapshot(game), isNative ? "easy" : "normal", isNative ? { requireNative: true } : { native: false }).done;
       assert.ok(result?.move);
+      if (isNative) assert.equal(result.fallback, false);
       moves.push({ side: game.current, ...result });
       E.move(game, game.current, result.move);
       if (moves.length % 20 === 0) console.log(`${type}, native side ${nativeSide}: ${moves.length} plies`);

@@ -2,7 +2,8 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), os = require("node:os"), crypto = require("node:crypto");
 const E = require("./duel-engine"), { startSearch, positionCommand, gomokuPosition, THINK_MS } = require("./duel-bot");
-const { assembleNetwork, hashFile, localLinuxBinary } = require("./engine-setup");
+const { assembleNetwork, hashFile, localLinuxBinary, setupEngines } = require("./engine-setup");
+const childProcess = require("node:child_process"), { PassThrough } = require("node:stream");
 const supported = ["win32", "linux"].includes(process.platform) && process.arch === "x64";
 async function native(game, level = "easy") {
   const before = JSON.stringify(E.snapshot(game));
@@ -90,7 +91,75 @@ test("Native cancellation resolves only after the child closes; a fresh search s
     await native(g);
   }
 });
-test("Emergency JS fallback remains cancellable and legal", { timeout: 10000 }, async () => {
+test("Rapfi: SIGABRT retries wait for close, preserve level and position, and use only Rapfi", async t => {
+  const calls = [], g = E.createGame("gomoku");
+  E.move(g, 0, { to: 112 });
+  const nativeEngine = { name: "rapfi", executable: "local", upstream: "bundled", dir: __dirname };
+  let abort = true, open = false;
+  t.mock.method(childProcess, "spawn", file => {
+    assert.equal(open, false);
+    open = true;
+    const child = new (require("node:events").EventEmitter)();
+    child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.stderr = new PassThrough();
+    const call = { file, commands: "" };
+    calls.push(call);
+    child.stdin.on("data", data => { call.commands += data; });
+    const close = signal => { open = false; child.emit("close", signal ? null : 0, signal); };
+    child.kill = () => close("SIGKILL");
+    setImmediate(() => {
+      if (!open) return;
+      child.stdout.write("OK\n");
+      if (abort || file === "local") {
+        child.stderr.write("std::system_error: Invalid argument");
+        close("SIGABRT");
+      } else {
+        child.stdout.write("MESSAGE depth 18 n 120K\n8,7\n");
+        close();
+      }
+    });
+    return child;
+  });
+  const search = () => startSearch(E.snapshot(g), "hard", { nativeEngine });
+  await assert.rejects(search().done, /rapfi exited \(SIGABRT\).*Invalid argument/);
+  assert.deepEqual(calls.map(c => c.file), ["local", "local", "bundled"]);
+  abort = false;
+  const result = await search().done;
+  assert.equal(result.fallback, false);
+  assert.equal(result.engine, "rapfi");
+  assert.equal(result.binary, "bundled");
+  assert.equal(result.move.to, 113);
+  assert.equal(calls.length, 6);
+  for (const call of calls) {
+    assert.match(call.commands, /timeout_turn 3000\n/);
+    assert.match(call.commands, /max_memory 16777216\nINFO thread_num 1\nBOARD\n7,7,2\nDONE/);
+  }
+  const cancelled = search();
+  cancelled.cancel();
+  assert.equal(await cancelled.done, null);
+  assert.equal(calls.length, 7);
+});
+
+test("Engine setup isolates failures; postinstall continues but strict validation fails", async () => {
+  const checked = [];
+  assert.deepEqual(await setupEngines(async name => {
+    checked.push(name);
+    if (name === "rapfi") throw Error("rapfi exited (SIGABRT): Invalid argument");
+  }), ["rapfi"]);
+  assert.deepEqual(checked, ["rapfi", "pikafish"]);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "duel-install-"));
+  const file = path.join(dir, "engine-setup.js");
+  try {
+    fs.copyFileSync(require.resolve("./engine-setup"), file);
+    for (const strict of [false, true]) {
+      const r = childProcess.spawnSync(process.execPath, [file, ...(strict ? ["--strict"] : [])], { cwd: dir, encoding: "utf8", timeout: 10000 });
+      assert.equal(r.status, strict ? 1 : 0, r.stderr);
+      assert.match(r.stderr, /rapfi setup failed/);
+      assert.match(r.stderr, /pikafish setup failed/);
+    }
+  } finally { fs.unlinkSync(file); fs.rmdirSync(dir); }
+});
+
+test("Explicit JS benchmark opponents remain cancellable and legal", { timeout: 10000 }, async () => {
   for (const type of ["gomoku", "xiangqi"]) {
     const g = E.createGame(type), result = await startSearch(E.snapshot(g), "easy", { native: false }).done;
     assert.equal(result.fallback, true);
@@ -120,7 +189,10 @@ test("Both platform binaries, source archive and split network match pinned chec
   for (const [name, entry] of Object.entries(manifest)) {
     const dir = path.join(__dirname, "vendor", "engines", name);
     for (const [file, hash] of Object.entries(entry.files)) assert.equal(hashFile(path.join(dir, file)), hash, file);
-    if (entry.linuxBuild) assert.equal(hashFile(path.join(dir, entry.linuxBuild.archive)), entry.linuxBuild.sha256);
+    if (entry.linuxBuild) {
+      assert.equal(hashFile(path.join(dir, entry.linuxBuild.archive)), entry.linuxBuild.sha256);
+      for (const [file, hash] of Object.entries(entry.linuxBuild.files || {})) assert.equal(hashFile(path.join(dir, file)), hash);
+    }
     if (entry.network) {
       const combined = crypto.createHash("sha256");
       for (const [file, hash] of Object.entries(entry.network.parts)) {

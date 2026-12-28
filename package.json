@@ -6,6 +6,7 @@
   "main": "server.js",
   "scripts": {
     "postinstall": "node engine-setup.js",
+    "check:engines": "node engine-setup.js --strict",
     "test:ai": "node --test duel-bot-test.js duel-test.js",
     "benchmark:ai": "node duel-ai-benchmark.js",
     "start": "node server.js",

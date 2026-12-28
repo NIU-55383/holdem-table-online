@@ -83,6 +83,43 @@ test("AI rooms isolate games, cancel obsolete searches on undo, and keep avatars
   const b=await client();b.send({type:"create",kind:"xiangqi",difficulty:"easy",side:1,ai:true,name:"Second"});const second=await b.next(m=>m.game?.moves.length===1);assert.equal(second.game.type,"xiangqi");assert.equal(room.game.moves.length,2);
 }));
 
+test("An unavailable Rapfi keeps the exact position, releases the queue and allows a single retry", {timeout:20000}, t => live(async client => {
+  const cp = require("node:child_process"), spawn = cp.spawn;
+  let unavailable = true, attempts = 0;
+  t.mock.method(cp, "spawn", (file, args, options) => {
+    if (file.includes("rapfi")) {
+      attempts++;
+      if (unavailable) throw Error("rapfi exited (SIGABRT): Invalid argument");
+    }
+    return spawn(file, args, options);
+  });
+  const a = await client();
+  a.send({type:"create",kind:"gomoku",difficulty:"easy",side:0,ai:true,name:"First"});
+  await a.next(m => m.game);
+  a.send({type:"move",revision:0,to:112});
+  const failed = await a.next(m => m.aiFailed);
+  assert.equal(failed.game.moves.length, 1);
+  assert.equal(failed.game.current, 1);
+  assert.equal(failed.thinking, false);
+  a.send({type:"chat",text:"Keep this position"});
+  await a.next(m => m.aiFailed && m.chat?.length);
+  a.send({type:"retryAI",revision:0});
+  await a.next(m => m.type==="error" && m.message.includes("Game changed"));
+  assert.equal(attempts, 3);
+  const b = await client();
+  b.send({type:"create",kind:"xiangqi",difficulty:"easy",side:1,ai:true,name:"Second"});
+  await b.next(m => m.game?.moves.length===1);
+  unavailable = false;
+  a.send({type:"retryAI",revision:1});
+  a.send({type:"retryAI",revision:1});
+  const resumed = await a.next(m => m.game?.revision===2);
+  assert.equal(attempts, 4);
+  assert.equal(resumed.game.moves[0].to, 112);
+  assert.equal(resumed.game.moves.length, 2);
+  assert.equal(resumed.game.current, 0);
+  assert.ok(!resumed.aiFailed);
+}));
+
 test("Native queue: cancelling a queued room, pausing an active bot, and replacing it cannot apply stale moves", {timeout:30000}, () => live(async (client, duel) => {
   const a = await client();
   a.send({type:"create",kind:"xiangqi",difficulty:"hard",side:1,ai:true,name:"First"});

@@ -5,6 +5,10 @@
       "archive": "source.tar.gz",
       "sha256": "22e7ab8f4ce850ff1efd95e6a0a287d977dd66e5b2068e05fd38fb3a51d38efd",
       "recipe": "gcc-sse41-thread-init-v1",
+      "files": {
+        "Makefile": "15ee15d1c697ee16a2f954803b3f35a995426146b8cb916494f1a5921b27e01b",
+        "thread-init.patch": "acd03c05c33c7be555d32b23f7a2d06a456d25bc5d08aa3fc53925d096894d6d"
+      },
       "binary": "rapfi-linux-local"
     },
     "source": "https://github.com/dhbloo/rapfi/tree/1be1551ced57e38d53ed58f6d74bf6f8b4bdc230",

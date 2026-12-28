@@ -18,15 +18,26 @@ npm install
 npm start
 ```
 
-The postinstall step verifies SHA-256 checksums, reassembles the three model
-parts and sets Linux executable permissions. It does not download anything.
+Postinstall checks each engine independently. It verifies SHA-256 checksums,
+reassembles the three Pikafish model parts and sets Linux executable permissions.
+It does not download anything. A failed engine check logs a warning and does
+not block the other engine, the server or deployment of unrelated games.
+
+On Linux x64, setup builds the pinned Rapfi release once with the included
+`thread-init.patch` and `Makefile` (tar, git apply, GCC and make -j1). The
+worker starts only after its mutex and condition variable are constructed;
+idle and shutdown flags are synchronized. The search and evaluation code,
+neural weights, time limits and thread count are unchanged. The binary must
+play a legal reply using the room protocol before it is cached. On build
+failure the original verified Rapfi executable is checked instead.
+
 The upstream Linux Pikafish binary requires glibc 2.38. Render's Debian 12
 runtime has older glibc, so setup automatically builds the SAME pinned source
 with its installed `g++`, `make` and `tar`, one compiler job at a time. The
 model is copied locally before compiling, so the upstream net target does not
 download a replacement. This adds build time on the first deployment.
 The generated binary and a source/recipe/output hash record stay local and are
-ignored by Git. Source code is unchanged; build flags use portable SSE4.1 and
+ignored by Git. Pikafish source is unchanged; build flags use portable SSE4.1 and
 POPCNT, not build-machine-specific AVX instructions.
 The generated `pikafish.nnue` is ignored by Git; keep all three source parts.
 `.gitattributes` prevents line-ending conversion from invalidating hashes.
@@ -36,18 +47,19 @@ before starting the server. A live room never triggers a lengthy compilation.
 
 Bundled platforms: Windows x64 and Linux x64. Rapfi requires SSE4.1. The
 Pikafish universal executable selects CPU instructions at runtime. Other
-platforms retain the emergency JavaScript AI, with a server warning.
+platforms can still run other games, but two-player Gomoku bots require Rapfi.
 
 For a deployment check, run:
 
 ```sh
-node engine-setup.js
+node engine-setup.js --strict
 npm run test:ai
 ```
 
 Both native engines must pass, without `skipped` tests, on a supported host.
 The test suite uses `requireNative` so a fallback cannot conceal a bad install.
-Setup also requires a successful real search from both engines before exiting.
+Strict setup exits nonzero after checking both engines if either failed.
+Three-player Gomoku has its own worker and is not a native probe.
 Windows native execution is tested locally. This Windows workspace does not
 have a Linux runtime; the Linux compilation/search checks run during deployment.
 
@@ -68,9 +80,11 @@ have a Linux runtime; the Linux compilation/search checks run during deployment.
 - Undo, vacancy, resignation, last-human disconnect and server shutdown cancel
   the job and terminate the child. A queue slot is released only after the
   child closes. Chat, reactions and profile changes leave searches intact.
-- Startup failure, unsupported CPU/platform or search timeout logs a warning
-  and uses the old bounded Worker AI. This is a recovery path, not the intended
-  playing strength. Check deployment logs if the opponent seems weak.
+- A rapid Rapfi crash retries in a fresh process, up to three attempts total.
+  The last attempt uses the verified original binary. Each attempt has the
+  full selected budget; a timeout stops retries. No live two-player Gomoku
+  game uses the weaker JS search. Persistent failure releases the queue and
+  lets players retry the same position. Xiangqi keeps its emergency worker.
 
 The existing Xiangqi rules library remains the arbiter. It handles perpetual
 check and threefold repetition, but not every tournament chasing adjudication.

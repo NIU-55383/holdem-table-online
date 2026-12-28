@@ -49,6 +49,7 @@ function attachDuel(server, kind = "duel") {
     return { type: "state", code: room.code, kind: room.kind, difficulty: room.difficulty, you: room.seats.findIndex((p) => p?.token === token),
       host: room.seats.findIndex((p) => p?.token === room.host), seats: room.seats.map((p) => p ? { socialId: Social.publicId(p), name: p.name, avatar: p.avatar, bot: p.bot, vacant: Boolean(p.vacant), auto: Boolean(p.auto), connected: Boolean(connected(p)), ready: Boolean(connected(p)), departed: Boolean(p.departed) } : null),
       game: pool ? room.game : room.game ? E.snapshot(room.game) : null,
+      ...(room.aiFailed ? { aiFailed: true } : {}),
       ...(pool ? { variant:room.variant, perspective:room.perspective, guide:room.guide, rolling: Math.max(0, (room.rollingUntil || 0)-Date.now()), rack:room.rack } : {}),
       control: control.snapshot(room, room.seats.find((p) => p?.token === token)), pending: room.pending, chat: room.chat, thinking: Boolean(room.job) };
   }
@@ -60,6 +61,7 @@ function attachDuel(server, kind = "duel") {
     room.seats.forEach((p) => { if (p && !p.bot) send(p.ws, snapshot(room, p.token)); });
   }
   function stop(room) {
+    room.aiFailed = false;
     if (pool) { clearTimeout(room.botTimer); room.botTimer = null; }
     if (room.job) { room.job.cancelled = true; room.job.cancel?.(); room.job = null; }
   }
@@ -79,7 +81,7 @@ function attachDuel(server, kind = "duel") {
           try { if (result?.move) E.move(game, game.current, result.move); }
           catch (error) { console.error("Duel AI:", error.message); result = null; }
           if (!result?.move) {
-            room.seats.forEach(p => { if (p && !p.bot) send(p.ws, { type: "error", message: "AI 暂时无法落子，请重新开局 / AI unavailable; please restart the game" }); });
+            room.aiFailed = true;
             broadcast(room); pump(); return;
           }
           room.pending = null; broadcast(room); schedule(room);
@@ -103,6 +105,7 @@ function attachDuel(server, kind = "duel") {
     broadcast(room); schedule(room);
   }
   function schedule(room) {
+    if (room.aiFailed) return;
     if (control.paused(room) || room.pending || room.job || room.game?.phase !== "playing" || room.game.resigned?.includes(room.game.current) || !connected(room.seats[room.game.current]) || !(room.seats[room.game.current]?.bot || room.seats[room.game.current]?.auto) || !room.seats.some((p) => p && !p.bot && connected(p))) return;
     if (pool) {
       if (room.botTimer) return;
@@ -204,6 +207,13 @@ function attachDuel(server, kind = "duel") {
         const host = () => ensure(session.token === room.host, "仅房主可操作 / Host only");
         if (data.type === "leave") { detach(session, true); send(ws, { type: "left" }); return; }
         if (!["profile", "chat"].includes(data.type)) control.guard(room);
+        if (!pool && data.type === "retryAI") {
+          ensure(room.aiFailed && !room.pending && room.game?.revision === data.revision && !room.seats[id].departed,
+            "棋局已更新 / Game changed");
+          room.aiFailed = false;
+          schedule(room);
+          return;
+        }
         if (pool && data.type==="move") {
           ensure(!room.seats[id].auto, "已托管 / Auto-play active"); shoot(room,id,data); return;
         }

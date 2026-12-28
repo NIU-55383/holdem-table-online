@@ -23,7 +23,26 @@ const duel=attachDuel(server);server.on("upgrade",duel.upgrade);
       for(const width of [320,390,1440]){await page.setViewportSize({width,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:`test-results/${kind}-setup-${width}.png`,fullPage:true});}
       await page.setViewportSize({width:390,height:844});await page.locator("#rulesBtn").click();await page.locator("#gameRulesDialog[open]").waitFor();await page.locator('#gameRulesDialog .dialog-heading button').click();
       await page.locator("#difficulty").selectOption("hard");await page.locator("#createBtn").click();await page.waitForFunction(()=>window.testState?.game);
-      if(kind==="gomoku")await page.locator('[data-cell="112"]').click();
+      assert.equal(await page.locator("#retryAI").isVisible(),false);
+      if(kind==="gomoku"){
+        const cp=require("node:child_process"), spawn=cp.spawn;
+        try {
+          cp.spawn=(file,...args)=>{
+            if(file.includes("rapfi"))throw Error("Simulated Rapfi startup failure");
+            return spawn(file,...args);
+          };
+          await page.locator('[data-cell="112"]').click();
+          await page.locator("#retryAI").waitFor({timeout:6000});
+          assert.equal(await page.evaluate(()=>window.testState.game.moves.length),1);
+          for(const width of [320,1440]){
+            await page.setViewportSize({width,height:900});
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+            await page.screenshot({path:`test-results/gomoku-retry-${width}.png`,fullPage:true});
+          }
+        } finally { cp.spawn=spawn; }
+        await page.locator("#retryAI").click();
+        await page.locator("#retryAI").waitFor({state:"hidden"});
+      }
       else{await page.locator('[data-cell="64"]').click();assert.ok(await page.locator(".move-target").count()>0);await page.locator('[data-cell="67"]').click();}
       await page.waitForFunction(()=>window.testState.game.moves.length===2,{},{timeout:10000});
       for(const width of [320,390,1440]){

@@ -104,7 +104,9 @@
     if(isThree())html("opponentTwo",playerStrip(others[1]));
     for(const [node,id] of [["opponent",other],["opponentTwo",others[1]],["you",me]]) { $(node).dataset.seat=id ?? ""; $(node).classList.toggle("active",g?.phase === "playing" && g.current === id); }
     $("status").classList.toggle("over",g?.phase === "over");
+    $("retryAI").hidden = !state?.aiFailed || Boolean(state.pending || state.control?.paused);
     if (!g) $("status").textContent = state ? (state.seats.every(p=>p?.connected)?"等待房主开局 / Waiting for host":"等待玩家到齐 / Waiting for players") : titles[kind].join(" / ");
+    else if (state.aiFailed) $("status").textContent = "AI 暂不可用，棋局已保留 / AI unavailable. Position kept.";
     else if (g.phase === "over") $("status").innerHTML = g.winner >= 0 ? `${esc(state.seats[g.winner].name)} 胜利 / ${esc(state.seats[g.winner].name)} wins<small>${esc(g.reason)}</small>` : `和棋 / Draw<small>${esc(g.reason)}</small>`;
     else $("status").textContent = `${!offline&&g.current === me ? "轮到你 / Your turn" : `${state.seats[g.current].name} ${state.thinking ? "思考中 / Thinking" : "的回合 / to move"}`}${g.check ? " · 将军 / Check" : ""}`;
     renderBoard();
@@ -184,6 +186,7 @@
   $("lobbySeats").onclick=e=>{const b=e.target.closest("[data-remove-bot]");if(!b||!state?.control)return;const target=b.dataset.removeBot,code=state.code,host=state.host,p=state.seats.find(p=>p?.socialId===target);if(!p)return;UI.confirmRemoval({name:p.name,started:false,valid:()=>state?.code===code&&state.host===host&&state.host===state.you&&!state.game&&state.seats.some(p=>p?.bot&&p.socialId===target),remove:()=>send({type:"removeBot",target})});};
   $("swapBtn").onclick=()=>send({type:"request",action:"swap"});
   $("undoBtn").onclick=()=>send({type:"request",action:"undo"});
+  $("retryAI").onclick=()=>send({type:"retryAI",revision:state.game.revision});
   $("drawBtn").onclick=()=>send({type:"request",action:"draw"});
   $("rematchBtn").onclick=()=>send({type:"request",action:"rematch"});
   $("resignBtn").onclick=()=>confirm(isThree()?"确认认输？你的棋子会留在棋盘，其他玩家继续。 / Resign? Your stones stay; the others continue.":"确认认输？ / Resign this game?",()=>send({type:"resign"}));

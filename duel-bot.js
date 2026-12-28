@@ -1,5 +1,5 @@
 "use strict";
-const { spawn } = require("node:child_process");
+const childProcess = require("node:child_process");
 const { Worker } = require("node:worker_threads");
 const path = require("node:path");
 const E = require("./duel-engine"), { prepare } = require("./engine-setup");
@@ -40,19 +40,16 @@ function startSearch(input, level = "hard", options = {}) {
   let cancelled = false, stopCurrent = () => {};
   const valid = move => legal.get(`${move?.from ?? ""}:${move?.to}`);
 
-  function native() {
+  function native(info) {
     return new Promise((resolve, reject) => {
-      let info;
-      try { info = prepare(game.type === "gomoku" ? "rapfi" : "pikafish"); }
-      catch (error) { reject(error); return; }
-      const child = spawn(info.executable, [], { cwd: info.dir, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+      const child = childProcess.spawn(info.executable, [], { cwd: info.dir, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
       let buffer = "", stderr = "", result = null, error = null, ending = false, closed = false;
       let depth = 0, nodes = 0, timer, killTimer;
       const write = text => { if (!child.stdin.destroyed) child.stdin.write(text + "\n"); };
       const finish = (move, failure) => {
         if (ending) return;
         ending = true; clearTimeout(timer);
-        if (move) result = { move, engine: info.name, depth, nodes, elapsed: Date.now() - started, fallback: false };
+        if (move) result = { move, engine: info.name, binary: path.basename(info.executable), depth, nodes, elapsed: Date.now() - started, fallback: false };
         error = failure;
         write(info.name === "rapfi" ? "END" : "quit");
         killTimer = setTimeout(() => child.kill("SIGKILL"), 300);
@@ -130,10 +127,26 @@ function startSearch(input, level = "hard", options = {}) {
     if (game.phase !== "playing" || !legal.size) return null;
     if (game.type === "gomoku3") return fallback("three-player search");
     if (options.native === false) return fallback("explicit fallback");
-    try { return await native(); }
+    try {
+      const gomoku = game.type === "gomoku";
+      const info = options.nativeEngine || prepare(gomoku ? "rapfi" : "pikafish");
+      if (!gomoku) return await native(info);
+      // Retry only after close, on the same position and with the full original budget.
+      // Both binaries use the same verified Rapfi weights. Never substitute a weaker bot.
+      const backup = info.upstream || info.executable;
+      for (let attempts = 1; attempts <= 3; attempts++) {
+        const executable = attempts === 3 ? backup : info.executable;
+        try { return await native({ ...info, executable }); }
+        catch (error) {
+          if (cancelled) return null;
+          if (Date.now() - started >= budget + 2500 || attempts === 3) throw error;
+          console.warn(`Rapfi: ${path.basename(executable)} failed; retrying native search. ${error.message}`);
+        }
+      }
+    }
     catch (error) {
       if (cancelled) return null;
-      if (options.requireNative) throw error;
+      if (game.type === "gomoku" || options.requireNative) throw error;
       if (!warned.has(game.type)) { warned.add(game.type); console.error(`Duel ${game.type}: native engine failed; using emergency JavaScript AI. ${error.message}`); }
       return fallback(error.message);
     }

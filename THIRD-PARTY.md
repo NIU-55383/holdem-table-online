@@ -36,9 +36,12 @@ These files are included locally so the game does not depend on a browser CDN.
   `vendor/engines/rapfi/source.tar.gz`, including upstream build instructions.
 - Official `mix9svqfreestyle_bsmix.bin.lz4` and `model210901.bin` weights use CC0:
   https://github.com/dhbloo/rapfi-networks ; full notice in `NETWORK-LICENSE.txt`.
-- Only the runtime configuration is changed: UCI-like diagnostics, 16 MiB
-  transposition table and freestyle-only neural weight selection. Binary code
-  and models are unmodified. Freestyle rule 0 is selected per search.
+- Runtime configuration: UCI-like diagnostics, 16 MiB transposition table and
+  freestyle-only neural weight selection. Freestyle rule 0 is selected per search.
+- On Linux, the club builds the same source with a thread lifetime fix
+  (2026-12-29). See `vendor/engines/rapfi/thread-init.patch`, its adjacent
+  `Makefile` and `engine-setup.js` for the changes and build procedure. The
+  generated executable is not distributed. The supplied models are unchanged.
 
 ## Pikafish
 

@@ -164,7 +164,8 @@ window.createPoolView = function (canvas,engine) {
     add(new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),32),wood,x,0,z);
     for(const y of [-.789,-.422,-.31])disc(y<-.5?.104:.125,.013,gold,x,y,z);
   }
-  const floorMesh=buildPoolHall({T,W,H,scene,texture,grain,plane});
+  scene.background=new T.Color(0x211c18);
+  buildPoolHall({T,W,H,scene,texture,panorama});
   const shadow=new T.MeshBasicMaterial({opacity:.8,transparent:true,depthWrite:false,map:texture(128,128,c=>{
     const g=c.createRadialGradient(64,64,5,64,64,64);
     g.addColorStop(0,"#001b15f5");g.addColorStop(.54,"#001b15aa");g.addColorStop(1,"#001b1500");c.fillStyle=g;c.fillRect(0,0,128,128);
@@ -216,33 +217,39 @@ window.createPoolView = function (canvas,engine) {
     l.geometry.dispose();l.geometry=new T.BufferGeometry().setFromPoints([new T.Vector3(x,R,y),new T.Vector3(u,R,w)]);l.computeLineDistances();
   }
   let portrait=false,first=false,previous=null;
-  const target=new T.Vector3(), direction=new T.Vector3(), axis=new T.Vector3();
+  const axis=new T.Vector3();
   function camera(data,aspect,cx,cy,lift){
-    // Ease out along the original line of sight. A separate azimuth lets us walk
-    // around the table without steering the cue or rolling the horizon.
     const mix=T.MathUtils.lerp, yaw=data.lookAngle;
     const x=Math.cos(yaw),z=Math.sin(yaw);
     const close=Math.max(1,data.zoom);
     const near=.55/Math.pow(close,.72), height=data.eyeHeight;
     const ahead=.29/close;
-    const pitch=mix(Math.atan2(height,near+ahead),1.02,lift);
-    const cp=Math.cos(pitch),sp=Math.sin(pitch);
-    eye.aspect=aspect;
-    eye.fov=mix((portrait?67:49)/Math.pow(close,.19),portrait?63:49,lift);
-    const ty=Math.tan(eye.fov*Math.PI/360)*.94,tx=ty*aspect;
-    // Fit the *near* corners as well as the far ones at every orbit angle.
-    let fit=0;
-    const smoothMax=(a,b)=>(a+b+Math.hypot(a-b,.09))/2;
-    for(const u of [-W/2-.145,W/2+.145])for(const v of [-H/2-.145,H/2+.145]){
-      const along=u*x+v*z, across=u*z-v*x;
-      const depth=along*cp-.06*sp;
-      fit=smoothMax(fit,Math.max(Math.abs(across)/tx-depth,(Math.abs(along)*sp+.06*cp)/ty-depth));
+    // The eye is 1.76 m above the floor when upright. Step back on the
+    // floor to fit the rails on narrow screens, never crane up over the table.
+    const standing=.91, rail=standing-.05, u=W/2+.14,v=H/2+.14;
+    const span=Math.hypot(x,.03)*u+Math.hypot(z,.03)*v;
+    const halfFov=T.MathUtils.degToRad(mix(39,27,T.MathUtils.smoothstep(aspect,.75,1.85)));
+    const tx=Math.tan(halfFov)*aspect*.94;
+    const smoothMax=(a,b)=>(a+b+Math.hypot(a-b,.08))/2;
+    const step=span+.62;
+    let distance=step,upright;
+    // Recompute the near corners' projected depths as the viewer steps back
+    // and levels their gaze. A soft max avoids a jerk when the limiting corner changes.
+    for(let pass=0;pass<4;pass++){
+      const down=Math.atan2(standing,distance-span),far=Math.atan2(rail,distance+span);
+      upright=smoothMax((down+far)/2-.085,down-halfFov*.92);
+      const cp=Math.cos(upright),sp=Math.sin(upright);
+      distance=step;
+      for(const i of [-u,u])for(const j of [-v,v]){
+        const along=i*x+j*z, across=i*z-j*x;
+        distance=smoothMax(distance,(Math.abs(across)/tx-rail*sp)/cp-along);
+      }
     }
-    const distance=mix(Math.hypot(near+ahead,height),fit,lift);
-    target.set(mix(cx+ahead*x,W/2,lift),0,mix(cy+ahead*z,H/2,lift));
-    direction.set(-x*cp,sp,-z*cp);
-    eye.position.copy(target).addScaledVector(direction,distance);
-    eye.lookAt(target);
+    const pitch=mix(Math.atan2(height,near+ahead),upright,lift);
+    eye.aspect=aspect;
+    eye.fov=mix((portrait?67:49)/Math.pow(close,.19),T.MathUtils.radToDeg(2*halfFov),lift);
+    eye.position.set(mix(cx-near*x,W/2-distance*x,lift),mix(height,standing,lift),mix(cy-near*z,H/2-distance*z,lift));
+    eye.lookAt(eye.position.x+x,eye.position.y-Math.tan(pitch),eye.position.z+z);
     eye.updateProjectionMatrix();
   }
   function draw(data) {
@@ -255,8 +262,6 @@ window.createPoolView = function (canvas,engine) {
     portrait=aspect<.94;first=data.first;
     const a=Math.max((portrait?H:W)+.36,((portrait?W:H)+.36)*aspect)/2;
     const lift=data.lift||0, zoom=(data.zoom||1)*(1-lift)+lift;
-    floorMesh.material.opacity=first?T.MathUtils.smoothstep(lift,.04,.52):1;
-    floorMesh.visible=floorMesh.material.opacity>0;
     const half=a/zoom;
     const center=data.focus||[W/2,H/2];
     const bound=(v,size,r)=>Math.max(Math.min(size/2,r-.16),Math.min(Math.max(size/2,size-r+.16),v));
@@ -265,9 +270,7 @@ window.createPoolView = function (canvas,engine) {
     const x=Math.cos(angle),y=Math.sin(angle),[cx,cy]=data.origin||positions[0]||[W/2,H/2];
     if (first) {
       camera(data,aspect,cx,cy,lift);
-      scene.background=panorama.image?panorama:new T.Color(0x211c18);
     } else {
-      scene.background=new T.Color(0x191817);
       Object.assign(ortho,{left:-half,right:half,top:half/aspect,bottom:-half/aspect,near:.01,far:10});
       ortho.updateProjectionMatrix();
     }

@@ -43,6 +43,7 @@ async function main() {
       const bounds=await page.evaluate(variant=>{
         const table=Pool.forGame(variant), canvas=document.createElement("canvas");
         const original=THREE.WebGLRenderer, shots=[];
+        let floor,background,pose;
         // Use the real view and camera, but skip GPU draws while sampling the whole orbit.
         THREE.WebGLRenderer=class extends original {
           constructor(options){
@@ -51,6 +52,24 @@ async function main() {
             this.render=(scene,camera)=>{
               if(canvas.dataset.pot)return render(scene,camera);
               camera.updateMatrixWorld();
+              floor??=scene.getObjectByName("club-floor");
+              background??=scene.background;
+              if(!floor||scene.getObjectByName("club-floor")!==floor||scene.background!==background||
+                  !floor.visible||floor.material.transparent||floor.material.opacity!==1){
+                throw Error("Changing stance or perspective replaced the hall or faded out its floor");
+              }
+              if(!pose.first){
+                if(!camera.isOrthographicCamera)throw Error("Top view lost its overhead camera");
+                return;
+              }
+              const eye=camera.position;
+              if(!camera.isPerspectiveCamera||eye.y>1||camera.getWorldDirection(new THREE.Vector3()).y<-.61){
+                throw Error("First person left the player's eye level");
+              }
+              if(pose.lift!==1)return;
+              if(eye.y<.8||(eye.x>-.2&&eye.x<table.W+.2&&eye.z>-.2&&eye.z<table.H+.2)){
+                throw Error("Standing eye must stay outside the rails");
+              }
               for(const well of table.wells){
                 const p=new THREE.Vector3(well.x,0,well.y).project(camera);
                 shots.push(Math.abs(p.x),Math.abs(p.y));
@@ -63,8 +82,11 @@ async function main() {
         document.body.append(canvas);
         let view;
         try{view=createPoolView(canvas,table);}finally{THREE.WebGLRenderer=original;}
-        const pose={positions:table.createGame().balls,angle:0,eyeHeight:.245,zoom:1,first:true,lift:1,showAim:false};
-        for(let i=0;i<24;i++)view.draw({...pose,lookAngle:i*Math.PI/12});
+        pose={positions:table.createGame().balls,angle:0,lookAngle:0,eyeHeight:.245,zoom:1,first:false,lift:0,showAim:false};
+        view.draw(pose);
+        pose.first=true;
+        for(const lift of [0,.1,.4,.7,.95])view.draw(pose={...pose,lift});
+        for(let i=0;i<24;i++)view.draw(pose={...pose,lift:1,lookAngle:i*Math.PI/12});
         if(variant==="heyball"){
           const balls=Array(16).fill(null);balls[0]=[table.W/2,.65];balls[10]=[table.W/2,.24];
           const replay=table.simulate(balls,{angle:-Math.PI/2,power:.37,top:0,side:0});
@@ -139,13 +161,14 @@ async function main() {
       await p.mouse.move(x,canvas.y+195,{steps:4});await p.mouse.up();
       assert.equal(await p.textContent("#degree"),aim);
       assert.match(await p.textContent("#perspective"),/First person/);
-      await p.click("#place");await p.locator("#table").click();
+      await p.click("#place");await screenshot("place");
+      await p.locator("#table").click({position:{x:canvas.width/2,y:10}});
       assert.equal(await p.getAttribute("#place","aria-pressed"),"true");
       await p.click("#place");await p.click("#resetSpin");await p.click("#minus");
       const rect=await p.locator("#table").boundingBox();
       if(width<600){
         await p.tap("#place");
-        await p.touchscreen.tap(rect.x+rect.width*.53,rect.y+rect.height*.8);
+        await p.touchscreen.tap(rect.x+rect.width*.53,rect.y+rect.height*.59);
         assert.equal(await p.getAttribute("#place","aria-pressed"),"false");
         assert.equal(await p.getAttribute("#first","aria-pressed"),"true");
         const cdp=await p.context().newCDPSession(p);

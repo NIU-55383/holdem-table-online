@@ -197,9 +197,10 @@
   function draw() {
     const positions=replay?.positions || (game() || E.createGame()).balls.slice();
     if(!replay && cue) positions[0]=cue;
-    view.draw({positions,angle,side,top,first:state.perspective==="first"&&!placing,
-      eyeHeight:.245+.125*Math.min(0,stance),lookAngle:replay?.yaw??looking(),
-      zoom:placing?1:zoom,focus,guide:state.guide,lift:replay?.lift??(state.perspective==="first"&&!placing?standing():0),power:Number($("power").value)/100,
+    const first=state.perspective==="first";
+    view.draw({positions,angle,side,top,first,
+      eyeHeight:.245+.125*Math.min(0,stance),lookAngle:placing?0:replay?.yaw??looking(),
+      zoom:placing?1:zoom,focus,guide:state.guide,lift:first?(placing?1:replay?.lift??standing()):0,power:Number($("power").value)/100,
       moving:!!replay,returning:replay?.settle,origin:replay?.origin,showAim:canPlay()&&!placing});
   }
   function play(data,before=game()) {
@@ -469,7 +470,7 @@
     }else if(fingers.size===1)axis="";
     if(!placing||!canPlay())return;
     const p=view.point(e);
-    if(!E.legalSpot(game().balls,p,game().hand))return notify(E.snooker?"请选择 D 区内的空位 / Place inside the D":game().hand==="free"?"这里不能摆球 / Invalid spot":"请选择开球线后的空位 / Choose an open spot behind the line");
+    if(!p||!E.legalSpot(game().balls,p,game().hand))return notify(E.snooker?"请选择 D 区内的空位 / Place inside the D":game().hand==="free"?"这里不能摆球 / Invalid spot":"请选择开球线后的空位 / Choose an open spot behind the line");
     cue=p;placing=false;$("notice").hidden=true;
     fingers.delete(e.pointerId);table.releasePointerCapture(e.pointerId);controls();
   };

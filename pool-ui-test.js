@@ -143,32 +143,48 @@ async function main() {
       await p.mouse.move(x,canvas.y+60,{steps:3});const high=await pixels(p);
       await p.mouse.move(x,canvas.y+10);await p.mouse.up();
       assert.equal((await pixels(p)).checksum,high.checksum);assert.notEqual(b.checksum,high.checksum);
-      assert.match(await p.textContent("#perspective"),/Orbit/);
+      assert.equal(await p.getAttribute("#aimMode","aria-pressed"),"true");
+      const spin=await p.textContent("#spinText");
+      await p.click("#orbitMode");
+      assert(await p.isDisabled("#power")&&await p.isDisabled("#spot"));
+      assert.equal(await p.getAttribute("#orbitMode","aria-pressed"),"true");
       await screenshot("standing");
       await p.mouse.move(x,canvas.y+110);await p.mouse.down();
       await p.mouse.move(x+canvas.width*.20,canvas.y+111,{steps:4});await p.mouse.up();
       assert.equal(await p.textContent("#degree"),aim);
       assert.notEqual((await pixels(p)).checksum,high.checksum);
       await screenshot("orbit");
+      await p.mouse.move(canvas.x+canvas.width*.5,canvas.y+canvas.height*.52);
       await p.mouse.wheel(0,-240);await p.waitForTimeout(150);
       assert.notEqual((await pixels(p)).checksum,high.checksum);
       assert.equal(await p.textContent("#degree"),aim);
       await p.mouse.wheel(0,-900);await p.waitForTimeout(250);
       await screenshot("near");
       await p.mouse.wheel(0,1300);await p.waitForTimeout(250);
-      assert.match(await p.textContent("#perspective"),/Orbit/);
+      assert.equal(await p.getAttribute("#orbitMode","aria-pressed"),"true");
+      await p.click("#aimMode");
+      assert.equal((await pixels(p)).checksum,high.checksum);
+      assert.equal(await p.textContent("#spinText"),spin);
       await p.mouse.move(x,canvas.y+35);await p.mouse.down();
       await p.mouse.move(x,canvas.y+195,{steps:4});await p.mouse.up();
       assert.equal(await p.textContent("#degree"),aim);
-      assert.match(await p.textContent("#perspective"),/First person/);
+      assert.equal(await p.getAttribute("#aimMode","aria-pressed"),"true");
       await p.click("#place");await screenshot("place");
+      const placed=await pixels(p);
+      await p.mouse.move(canvas.x+canvas.width/2,canvas.y+canvas.height/2);
+      await p.mouse.wheel(0,-480);await p.waitForTimeout(180);
+      assert.notEqual((await pixels(p)).checksum,placed.checksum);
+      await p.mouse.down();await p.mouse.move(x,canvas.y+100,{steps:3});await p.mouse.up();
+      assert.equal(await p.getAttribute("#place","aria-pressed"),"true");
+      await screenshot("place-zoom");
+      await p.mouse.wheel(0,1500);await p.waitForTimeout(180);
       await p.locator("#table").click({position:{x:canvas.width/2,y:10}});
       assert.equal(await p.getAttribute("#place","aria-pressed"),"true");
       await p.click("#place");await p.click("#resetSpin");await p.click("#minus");
       const rect=await p.locator("#table").boundingBox();
       if(width<600){
         await p.tap("#place");
-        await p.touchscreen.tap(rect.x+rect.width*.53,rect.y+rect.height*.59);
+        await p.touchscreen.tap(rect.x+rect.width*.53,rect.y+rect.height*.8);
         assert.equal(await p.getAttribute("#place","aria-pressed"),"false");
         assert.equal(await p.getAttribute("#first","aria-pressed"),"true");
         const cdp=await p.context().newCDPSession(p);
@@ -188,6 +204,15 @@ async function main() {
       await p.click("#download");const download=p.waitForEvent("download");
       await p.click('[data-archive="prepare"]');assert((await download).suggestedFilename().startsWith("boardclub-pool-"));
       await p.click('[data-archive="cancel"]');
+      await p.click("#resign");await p.click("#yes");
+      await p.waitForSelector("#rematch:visible");
+      assert.equal(await p.locator("#rackList li").count(),1);
+      const winner=await p.locator("#standings>span").filter({hasText:"1 胜"}).locator("b").textContent();
+      await p.click("#rematch");
+      await p.reload();await p.waitForSelector("#standings b");
+      assert.equal(await p.locator("#standings>span").filter({hasText:"1 胜"}).locator("b").textContent(),winner);
+      await p.click("#pastRacks summary");await screenshot("results");
+      assert((await pixels(p)).overflow<=1);
       await checkCamera(p,width,"heyball");
       await checkCamera(p,width,"snooker");
       if(width<600){await p.setViewportSize({width:844,height:390});await screenshot("landscape");assert((await pixels(p)).overflow<=1);}
@@ -206,10 +231,10 @@ async function main() {
       assert(first.green>500&&first.overflow<=1&&first.checksum!==top.checksum);
       const b=await p.locator("#table").boundingBox();
       await p.mouse.move(b.x+b.width/2,b.y+b.height/2);
-      await p.mouse.wheel(0,900);await p.waitForTimeout(220);
+      await p.click("#orbitMode");await p.waitForTimeout(220);
       await snap("standing");
-      assert.match(await p.textContent("#perspective"),/Orbit/);
-      await p.mouse.wheel(0,-420);await p.waitForTimeout(200);
+      assert.equal(await p.getAttribute("#orbitMode","aria-pressed"),"true");
+      await p.click("#aimMode");
       await p.focus("#power");await p.keyboard.press("ArrowRight");await p.keyboard.press("Enter");
       await p.waitForSelector("#again:visible");await snap("foul");
       await p.click("#scores");
@@ -228,6 +253,25 @@ async function main() {
       assert.equal(await p.locator(".points").count(),3);
       assert.equal(await p.locator(".scoreboard .player strong").filter({hasText:"AI"}).count(),2);
       await snap("ai");
+      await p.evaluate(()=>{
+        window.strokeSamples=[];
+        const original=THREE.Scene.prototype.onBeforeRender;
+        THREE.Scene.prototype.onBeforeRender=function(...args){
+          const cue=this.getObjectByName("pool-cue");
+          if(cue?.visible&&document.querySelector("#turn").textContent.includes("In play")){
+            window.strokeSamples.push(cue.position.toArray());
+          }
+          return original.apply(this,args);
+        };
+      });
+      await p.focus("#power");await p.keyboard.press("ArrowRight");await p.keyboard.press("Enter");
+      await p.waitForFunction(()=>window.strokeSamples.length>0);
+      await snap("bot-stroke");
+      await p.waitForFunction(()=>window.strokeSamples.some(([x,y,z])=>{
+        const [u,v,w]=window.strokeSamples[0];
+        return Math.hypot(x-u,y-v,z-w)>.025;
+      }));
+      assert(await p.isDisabled("#power"));
       await p.click("#mode");
       assert(!await p.isVisible("#first"));assert(!await p.isVisible("#guide"));
       await p.close();
@@ -252,7 +296,11 @@ async function main() {
     assert.notEqual(await a.isDisabled("#power"),await b.isDisabled("#power"));
     await b.screenshot({path:path.join(out,"pool-online.png"),fullPage:true});
     await a.click("#resign");await a.click("#yes");await b.waitForSelector("#turn:text('Ben')");
+    assert.match(await b.textContent("#standings"),/Ben1 胜/);
     await a.click("#rematch");await b.click("#yes");await b.waitForSelector("#power:enabled");
+    await a.waitForSelector("#standings>span:first-child b:text('Ben')");
+    assert.equal(await a.textContent("#standings"),await b.textContent("#standings"));
+    assert.equal(await a.locator("#rackList li").count(),1);
     assert.deepEqual(errors,[]);console.log("Pool UI passed");
   } catch(e){console.error(logs);throw e;} finally{await browser?.close();child.kill();}
 }

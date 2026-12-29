@@ -24,6 +24,46 @@ test("57.15 mm ball, 84/86 mm jaw clearance, centre pot and glancing jaw rejecti
   assert(glance.sounds.some(([,kind])=>kind==="rail"));
 });
 const S=E.forGame("snooker");
+test("preview follows the physical shot for reverse side spin, draw, follow and insufficient power",()=>{
+  for(const table of [E,S]){
+    const cue=[.5,.6],positions=[cue,[.76,.6]];
+    const bank=side=>table.predict([cue],{...shot,angle:-Math.PI/2,power:.72,side});
+    assert(bank(-1).cue[10][0]<cue[0]&&bank(1).cue[10][0]>cue[0]);
+    for(const top of [-1,1]){
+      const a={...shot,power:.72,top},p=table.predict(positions,a);
+      assert.equal(p.target,1);
+      assert((p.cue[20][0]-(.76-2*table.R))*top>0);
+      const replay=table.simulate(positions,a);
+      const i=p.cue.findIndex((_,i)=>(p.tick+4*i)%6===0);
+      const n=(p.tick+4*i)/6;
+      if(i>=0)assert(Math.abs(p.cue[i][0]-replay.frames[n][0][0]/10000)<.0001);
+    }
+    const weak=table.predict(positions,{...shot,power:.01});
+    assert(weak.stop[0]<.76-2*table.R&&!weak.cue.length);
+    assert.deepEqual(positions,[[.5,.6],[.76,.6]]);
+  }
+});
+test("3D guides distinguish pocket, rounded jaw, straight rail and an earlier ball on both tables",()=>{
+  for(const table of [E,S]){
+    const x=table.W/2,y=.4;
+    const aim=(offset,range=1,positions=[])=>table.trace(positions,x+offset,y,0,-1,range);
+    assert.equal(aim(0).kind,"pocket");
+    assert.equal(aim(.04).kind,"jaw");
+    assert(aim(.04).nx<0&&aim(.04).ny>0);
+    assert.equal(aim(.14).kind,"rail");
+    assert(Math.abs(aim(.14).y-table.R)<1e-6);
+    assert.equal(aim(.14,.32).kind,null);
+    assert.equal(aim(0,1,[[x,y],[x,.2]]).kind,"ball");
+    assert.equal(aim(0,1,[[x,y],[x,.2]]).index,1);
+  }
+});
+test("a ball click does not suppress an immediate cushion thud, even within 10 ticks",()=>{
+  const r=E.simulate(balls([.7,.6],[.7,.05]),{...shot,angle:-Math.PI/2,power:.62});
+  const [,ball,rail]=r.sounds;
+  assert.equal(ball[1],"clack");assert.equal(rail[1],"rail");
+  assert(rail[0]>ball[0]&&rail[0]-ball[0]<10);
+  assert(ball[2]>0&&ball[2]<=1&&rail[2]>0&&rail[2]<=1);
+});
 function stroke(g,first,pots=[],nominate){
   S.settle(g,{first,potted:pots,balls:g.balls.map((p,i)=>pots.includes(i)?null:p)},{nominate});
   S.validate(g);

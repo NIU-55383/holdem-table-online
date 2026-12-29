@@ -37,6 +37,12 @@ test("three-seat snooker supports two named bots, first-person saves and automat
   assert.deepEqual(shot.game.scores,[0,4,4]);
   const bot=await a.next(m=>m.type==="state"&&m.game?.revision===2);
   assert.equal(bot.game.history[1].id,1);
+  const replay=await a.next(m=>m.type==="shot"&&m.revision===2);
+  const {angle,power,windup}=replay.stroke;
+  assert(power>0&&power<=1&&windup>0);
+  assert(bot.rolling>replay.duration&&bot.rolling<=windup+replay.duration);
+  const [[x,y]]=replay.frames[0],[[u,v]]=replay.frames[1];
+  assert(Math.cos(angle)*(u-x)+Math.sin(angle)*(v-y)>0);
 }));
 test("two friends plus a bot can concede and rotate a three-player snooker frame",()=>live(async client=>{
   const a=await client(),b=await client();
@@ -48,12 +54,36 @@ test("two friends plus a bot can concede and rotate a three-player snooker frame
   assert.equal(s.game.scores.length,3);
   const playing=await b.request({type:"resign"});
   assert.equal(playing.game.phase,"playing");
+  assert.deepEqual(playing.results,[]);
   const over=await a.request({type:"resign"});
   assert.equal(over.game.winner,2);
+  assert.equal(over.results.length,1);
+  assert.equal(over.results[0].winner,2);
+  assert.deepEqual(over.results[0].scores,over.game.scores);
   const ask=await a.request({type:"request",action:"rematch"});
   const next=await b.request({type:"respond",id:ask.pending.id,accept:true});
   assert.deepEqual(next.game.scores,[0,0,0]);assert.equal(next.you,0);assert.equal(next.host,2);
   assert.equal(next.seats[1].socialId,lobby.seats[2].socialId);
+  assert.equal(next.results[0].players[2].id,next.seats[1].socialId);
+  assert.deepEqual(next.results,over.results);
+}));
+test("room results survive rematches and reconnect without double counting or leaking into another room",()=>live(async client=>{
+  const {host,guest,s}=await start(client);
+  assert.deepEqual(s.results,[]);
+  const first=await host.request({type:"resign"});
+  assert.equal(first.results[0].players[first.results[0].winner].id,s.seats[1].socialId);
+  const ask=await host.request({type:"request",action:"rematch"});
+  const next=await guest.request({type:"respond",id:ask.pending.id,accept:true});
+  assert.deepEqual(next.results,first.results);
+  const second=await guest.request({type:"resign"});
+  assert.equal(second.results.length,2);
+  assert.equal(second.results[1].players[second.results[1].winner].id,s.seats[0].socialId);
+  const back=await client(guest.token), restored=await back.next(m=>m.game);
+  assert.deepEqual(restored.results,second.results);
+  const save=await host.request({type:"archiveExport"},"archiveExported");
+  assert(!JSON.stringify(save.archive).includes(s.seats[0].socialId));
+  const fresh=await back.request({...create,ai:true});
+  assert.deepEqual(fresh.results,[]);
 }));
 test("only the creator sets perspective and guide length",()=>live(async client=>{
   const h=await client(), b=await client();
@@ -82,6 +112,7 @@ test("one authoritative shot, identical replay, no out-of-turn, overlapping or s
   const other=await guest.next(m=>m.game?.revision===1);
   assert.deepEqual(end.game,other.game);assert(end.rolling>0);
   const replay=await host.next(m=>m.type==="shot");
+  assert.equal(replay.stroke,undefined);
   assert.deepEqual(replay,await guest.next(m=>m.type==="shot"));
   await [host,guest][end.game.current].request({...move,...E.bot(end.game)},"error");
   await host.request({type:"request",action:"undo"},"error");
@@ -117,5 +148,7 @@ test("download, choose new seats, resume, and use genuine bot auto-play",()=>liv
   await h.request({type:"roomControl",action:"fillBot",target:paused.control.seats[0].id});
   const live=await h.request({type:"archiveContinue"});
   assert(!live.control.paused);assert(live.seats[0].bot);
-  assert((await h.next(m=>m.type==="shot")).frames.length>10);
+  const replay=await h.next(m=>m.type==="shot");
+  assert(replay.frames.length>10);
+  assert.deepEqual(replay.stroke,{angle:0,power:.94,side:0,top:0,windup:1300});
 }));

@@ -26,6 +26,32 @@
   const wellAt=(x,y)=>wells.find(p=>(x-p.x)**2+(y-p.y)**2<=p.r**2);
   const falling=(x,y)=>!!wellAt(x,y);
   const guides=["off","short","medium","full"];
+  // Sweep a ball centre against the same rounded cushions and capture circles
+  // as the solver. A normal points from the obstacle back towards the ball.
+  function trace(balls,cx,cy,x,y,limit,skip=0){
+    let t=limit,kind=null,nx=0,ny=0,index;
+    function circle(u,v,r,type,id){
+      const dx=u-cx,dy=v-cy,d=dx*x+dy*y,f=r*r-(dx*y-dy*x)**2;
+      if(d<=0||f<0)return;
+      const reach=Math.max(0,d-Math.sqrt(f));
+      if(reach>t)return;
+      t=reach;kind=type;index=id;nx=(t*x-dx)/r;ny=(t*y-dy)/r;
+    }
+    for(const [sx,sy,u,v] of cushions){
+      circle(sx,sy,jaw+R,"jaw");circle(u,v,jaw+R,"jaw");
+      const vertical=sx===u,dir=vertical?x:y;
+      const normal=(vertical?sx:sy)<0?1:-1;
+      if(dir*normal>=0)continue;
+      const reach=((vertical?sx-cx:sy-cy)+normal*(jaw+R))/dir;
+      const cross=vertical?cy+reach*y:cx+reach*x;
+      if(reach>=-.0001&&reach<=t&&cross>=(vertical?sy:sx)&&cross<=(vertical?v:u)){
+        t=Math.max(0,reach);kind="rail";nx=vertical?normal:0;ny=vertical?0:normal;
+      }
+    }
+    for(const p of wells)circle(p.x,p.y,p.r,"pocket");
+    balls.forEach((p,i)=>{if(p&&i&&i!==skip)circle(p[0],p[1],2*R,"ball",i);});
+    return {x:cx+x*t,y:cy+y*t,kind,nx,ny,index};
+  }
   const dist = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
   const group = n => n === 8 || !n ? null : n < 8 ? "solid" : "stripe";
   const other = g => g === "solid" ? "stripe" : "solid";
@@ -76,7 +102,7 @@
     const py=well.y+(y-well.y)*radial+vy*slip;
     return [Math.round(px*10000),Math.round(py*10000),Math.round((spin+omega*t*(1-.9*t))*100),Math.round(fall*10000)];
   }
-  function simulate(balls, a, record=true) {
+  function simulate(balls, a, record=true, preview=null) {
     const world = new P.World({gravity:P.Vec2(0,0),allowSleep:false});
     const v=(x,y)=>P.Vec2(x*scale,y*scale);
     const rail=world.createBody({userData:-1});
@@ -101,9 +127,14 @@
     bodies[0].setAngularVelocity(-1.23*a.side*speed/R);
     bodies[0].rollX=vx*a.top*1.23; bodies[0].rollY=vy*a.top*1.23;
     const rails=new Set(), potted=[], frames=[], sounds=[[0,"cue"]], drops=[];
-    let first=null, after=false, crossed=false, kitchen=false, tick=0,lastHit=0;
-    function sound(kind) {
-      if (record && tick-lastHit>=10) { sounds.push([tick,kind]);lastHit=tick; }
+    let first=null, after=false, crossed=false, kitchen=false, tick=0;
+    const lastHit={};
+    function sound(kind,impulse) {
+      if(!record||impulse<=.12)return;
+      // Collapse chatter at a single contact, not a ball hitting a rail just after another ball.
+      const last=lastHit[kind],strength=Math.min(1,Math.sqrt(impulse/4));
+      if(last&&tick-last[0]<10)last[2]=Math.max(last[2],strength);
+      else sounds.push(lastHit[kind]=[tick,kind,strength]);
     }
     world.on("pre-solve",c=>{
       const x=c.getFixtureA().getBody().getUserData(), y=c.getFixtureB().getBody().getUserData();
@@ -117,15 +148,18 @@
     world.on("post-solve",(c,impulse)=>{
       if (impulse.normalImpulses[0]<.00001) return;
       const x=c.getFixtureA().getBody().getUserData(), y=c.getFixtureB().getBody().getUserData();
+      if(preview&&!preview.tick&&(x===0||y===0)){
+        preview.tick=tick;preview.target=x||y;
+      }
       if (x<0 || y<0) {
         if (first!==null) after=true;
         if (Math.max(x,y)>0) rails.add(Math.max(x,y));
-        if (impulse.normalImpulses[0]>.12) sound("rail");
+        sound("rail",impulse.normalImpulses[0]);
       } else {
         if (first===null && (!x || !y)) {
           first=x||y; kitchen=!crossed && balls[first][0]<head;
         }
-        if (impulse.normalImpulses[0]>.12) sound("clack");
+        sound("clack",impulse.normalImpulses[0]);
       }
     });
     const frame=()=>frames.push(bodies.map((b,i)=>b
@@ -165,6 +199,18 @@
         if (Math.hypot(dx,dy)>.002 || slip>.005) moving=true;
       }
       if (record && (tick%6===0 || !moving)) frame();
+      if(preview&&preview.tick){
+        const age=tick-preview.tick;
+        if(age%4===0||!moving){
+          for(const [id,path] of [[0,preview.cue],[preview.target,preview.object]]){
+            const body=bodies[id];
+            if(!body)continue;
+            const p=body.getPosition();
+            path.push([p.x/scale,p.y/scale]);
+          }
+        }
+        if(age>=360||(!bodies[0]&&!bodies[preview.target]))break;
+      }
       if (!moving) break;
     }
     // Finish sinking on the replay clock, without advancing any resting balls.
@@ -172,6 +218,12 @@
     sounds.sort((a,b)=>a[0]-b[0]);
     return {balls:bodies.map(b=>b?[b.getPosition().x/scale,b.getPosition().y/scale]:null),
       first,after,kitchen,rails:rails.size,potted,frames,sounds,duration:record?(frames.length-1)*20:0};
+  }
+  function predict(balls,shot){
+    const paths={cue:[],object:[]};
+    const result=simulate(balls,shot,false,paths);
+    if(!paths.tick)paths.stop=result.balls[0];
+    return paths;
   }
   function settle(g,r,a) {
     if(snooker)return rules.settle(g,r,a);
@@ -287,6 +339,10 @@
     if(snooker)return rules.resign(g,id);
     ensure(g.phase==="playing"); g.phase="over"; g.winner=1-id; g.reason="认输 / Resigned"; g.revision++;
   }
+  function result(game,players){
+    if(game.phase!=="over")return null;
+    return {players,winner:game.winner,scores:game.scores?.slice()};
+  }
   function validate(g) {
     if(snooker)return rules.validate(g);
     ensure(Object.keys(g).every(k=>["type","phase","current","balls","groups","hand","revision","winner","reason"].includes(k)));
@@ -300,5 +356,5 @@
     else ensure(g.hand!=="break" || g.phase==="over");
     return g;
   }
-  return {...rules,snooker,W,H,R,head,guides,pockets,wells,jaw,cushions,createGame,group,targets,legalSpot,simulate,settle,move,bot,resign,validate};
+  return {...rules,snooker,W,H,R,head,guides,trace,predict,pockets,wells,jaw,cushions,createGame,group,targets,legalSpot,simulate,settle,move,bot,resign,result,validate};
 });

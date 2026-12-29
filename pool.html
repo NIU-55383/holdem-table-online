@@ -40,6 +40,10 @@
     </section>
     <section class="console">
       <div class="view">
+        <div class="switch" id="cameraMode" role="group" aria-label="第一人称 / First person" hidden>
+          <button id="aimMode" aria-pressed="true"><i data-lucide="crosshair"></i><span>瞄准<small>Aim</small></span></button>
+          <button id="orbitMode" aria-pressed="false"><i data-lucide="orbit"></i><span>绕台观察<small>Orbit</small></span></button>
+        </div>
         <small id="perspective"></small>
         <button id="place"><i data-lucide="move"></i><span>摆白球 / Place cue</span></button>
       </div>
@@ -63,6 +67,17 @@
     </section>
     <footer><span id="status"></span><button id="chatBtn" hidden><i data-lucide="message-circle"></i>聊天 / Chat</button>
       <button id="resign"><i data-lucide="flag"></i>认输 / Resign</button></footer>
+    <section id="results" hidden>
+      <div class="results-head">
+        <h2>胜负记录 <small>Room results</small></h2>
+        <span id="recordCount"></span>
+      </div>
+      <div id="standings"></div>
+      <details id="pastRacks" hidden>
+        <summary>每局结果 / Rack history</summary>
+        <ol id="rackList" reversed></ol>
+      </details>
+    </section>
   </main>
   <dialog id="ledger">
     <div class="heading"><h2>逐杆记分表 <small>Score sheet</small></h2><button class="tool" data-close aria-label="关闭 / Close"><i data-lucide="x"></i></button></div>

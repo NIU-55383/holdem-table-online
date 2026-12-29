@@ -50,10 +50,17 @@ function attachDuel(server, kind = "duel") {
       host: room.seats.findIndex((p) => p?.token === room.host), seats: room.seats.map((p) => p ? { socialId: Social.publicId(p), name: p.name, avatar: p.avatar, bot: p.bot, vacant: Boolean(p.vacant), auto: Boolean(p.auto), connected: Boolean(connected(p)), ready: Boolean(connected(p)), departed: Boolean(p.departed) } : null),
       game: pool ? room.game : room.game ? E.snapshot(room.game) : null,
       ...(room.aiFailed ? { aiFailed: true } : {}),
-      ...(pool ? { variant:room.variant, perspective:room.perspective, guide:room.guide, rolling: Math.max(0, (room.rollingUntil || 0)-Date.now()), rack:room.rack } : {}),
+      ...(pool ? { variant:room.variant, perspective:room.perspective, guide:room.guide, rolling: Math.max(0, (room.rollingUntil || 0)-Date.now()), rack:room.rack, results:room.results||[] } : {}),
       control: control.snapshot(room, room.seats.find((p) => p?.token === token)), pending: room.pending, chat: room.chat, thinking: Boolean(room.job) };
   }
   function broadcast(room) {
+    // Snapshot the people before a rematch rotates seats. Results stay in
+    // this room, outside the portable game state, and are counted only once.
+    if(pool && room.game?.phase==="over" && room.recorded!==room.rack && !control.paused(room)){
+      const players=room.seats.map(p=>({id:Social.publicId(p),name:p.name}));
+      (room.results??=[]).push(engine(room).result(room.game,players));
+      room.recorded=room.rack;
+    }
     control.sync(room);
     checkRequest(room);
     archives.sync(room);
@@ -100,7 +107,13 @@ function attachDuel(server, kind = "duel") {
     ensure(!(room.rollingUntil > Date.now()) && !room.pending && room.game && room.rack === data.rack, "请等待本杆结束 / Wait for the current shot");
     const replay = engine(room).move(room.game, id, data);
     stop(room); control.touch(room, room.seats[id]);
-    room.rollingUntil = Date.now() + replay.duration;
+    // Only server-driven shots need a wind-up. Keep it on the same clock
+    // as the roll so a continuation cannot interrupt the previous replay.
+    if (room.seats[id].bot || room.seats[id].auto) {
+      const { angle, side, top, power } = data;
+      replay.stroke = { angle, side, top, power, windup: 1300 };
+    }
+    room.rollingUntil = Date.now() + (replay.stroke?.windup || 0) + replay.duration;
     for (const seat of room.seats) send(seat?.ws, { type:"shot", code:room.code, ...replay });
     broadcast(room); schedule(room);
   }
@@ -116,7 +129,7 @@ function attachDuel(server, kind = "duel") {
         if (room.game !== game || game.revision !== revision || control.paused(room) || room.pending || !connected(p) || !(p.bot || p.auto)) return;
         try { shoot(room,id,{...engine(room).bot(game),rack:room.rack}); }
         catch (error) { console.error("Pool AI:",error.message); }
-      }, 900 + Math.max(0,(room.rollingUntil || 0)-Date.now()));
+      }, (room.perspective==="first"?1250:900) + Math.max(0,(room.rollingUntil || 0)-Date.now()));
       return;
     }
     const job = { room, game: room.game, revision: room.game.revision, cancelled: false };

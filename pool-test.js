@@ -1,6 +1,7 @@
 "use strict";
 const test=require("node:test"), assert=require("node:assert/strict");
 const E=require("./pool-engine"), A=require("./room-archive");
+const cuePose=require("./pool-view");
 const shot={angle:0,power:.42,top:0,side:0};
 function balls(...positions) {
   return Array.from({length:16},(_,i)=>positions[i]||null);
@@ -10,6 +11,58 @@ function adjudicate(g,first,potted,extra={}){
   E.settle(g,{first,potted,balls:end,rails:4,after:true,...extra});
   E.validate(g);
 }
+
+test("the cue clears the cloth, rear ball and cushion from pull to follow-through on both tables",()=>{
+  for(const table of [E,E.forGame("snooker")]){
+    const {R}=table,tip=table.snooker?.0047:.006;
+    for(const [x,back] of [[R,null],[.11,null],[.64,.64-2*R],[1.4,.6]]){
+      const layout=[[x,.5],back?[back,.5]:null];
+      for(const [side,top] of [[0,0],[0,-1],[0,1],[.8,-.6]]){
+        let tilt;
+        for(const offset of [.21,.07,0,-.12,.32]){
+          const positions=offset<0?[[x+.2,.5],layout[1]]:layout;
+          const pose=cuePose(table,{layout,positions,origin:layout[0],side,top,angle:0,cueOffset:offset});
+          tilt??=pose.sin;assert.equal(pose.sin,tilt);
+          assert(pose.y-tip*pose.cos>=0);
+          for(let d=0;d<1.43;d+=.002){
+            const u=pose.x-d*pose.cos, height=pose.y+d*pose.sin;
+            const radius=d>=.85?.016:tip+(.011-tip)*Math.max(0,d-.024)/.826;
+            if(u-radius*pose.sin<=0)assert(height-radius*pose.cos>.04);
+            for(const p of positions)if(p){
+              const axial=(u-p[0])*pose.cos+(R-height)*pose.sin;
+              const across=Math.hypot((p[0]-u)*pose.sin+(R-height)*pose.cos,pose.z-p[1]);
+              const distance=Math.hypot(axial,Math.max(0,across-radius));
+              assert(distance>=R-1e-8,"shaft intersects a ball");
+              if(!d&&!offset&&p===positions[0])assert(Math.abs(distance-R)<1e-8);
+            }
+          }
+        }
+      }
+    }
+    const layout=[[.6,.5]];
+    const rebound=cuePose(table,{positions:[[.54,.5]],layout,origin:layout[0],angle:0,side:0,top:0,cueOffset:0});
+    const dx=.54-rebound.x,dy=rebound.y-R;
+    const axial=dx*rebound.cos+dy*rebound.sin;
+    const gap=Math.abs(dy*rebound.cos-dx*rebound.sin);
+    assert(axial>0&&Math.abs(Math.hypot(axial,Math.max(0,gap-tip))-R)<1e-8);
+  }
+});
+
+test("snooker archives keep per-rack scores and reject invalid history while accepting legacy saves",()=>{
+  const table=E.forGame("snooker"), game=table.createGame(3);
+  const seats=[0,1,2].map(position=>({position}));
+  const players=seats.map(p=>({id:require("./game-social").publicId(p),bot:p.position===2}));
+  const results=[{players,winner:2,scores:[30,12,62]}];
+  const save=A.encode("pool",{seats,variant:"snooker",game,results});
+  assert.deepEqual(A.decode(save,["pool"]).room.savedResults[0].scores,[30,12,62]);
+  const invalid=structuredClone(save);
+  invalid.results[0].players[1].seat=0;
+  assert.throws(()=>A.decode(invalid,["pool"]));
+  save.results[0].scores[0]=-1;
+  assert.throws(()=>A.decode(save,["pool"]));
+  delete save.results;
+  assert.equal(A.decode(save,["pool"]).room.savedResults,undefined);
+});
 
 test("57.15 mm ball, 84/86 mm jaw clearance, centre pot and glancing jaw rejection",()=>{
   const [left,right,,,end]=E.cushions;

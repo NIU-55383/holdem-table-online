@@ -54,10 +54,21 @@ function attachDuel(server, kind = "duel") {
       control: control.snapshot(room, room.seats.find((p) => p?.token === token)), pending: room.pending, chat: room.chat, thinking: Boolean(room.job) };
   }
   function broadcast(room) {
-    // Snapshot the people before a rematch rotates seats. Results stay in
-    // this room, outside the portable game state, and are counted only once.
+    // Bind saved results once, after all seats have been claimed. Later
+    // replacements do not inherit the previous occupant's wins.
+    if(pool && room.savedResults && !room.archiveRestoring){
+      room.results=room.savedResults.map(({players,winner,scores})=>({
+        winner,scores,players:players.map(({seat,bot})=>{
+          const p=room.seats[seat];
+          return p?{id:Social.publicId(p),name:p.name,bot}:{id:null,name:"已离座 / Former player",bot};
+        })
+      }));
+      if(room.results.length && room.game.phase==="over")room.recorded=room.rack;
+      delete room.savedResults;
+    }
+    // Snapshot the people before a rematch rotates seats. Count a rack only once.
     if(pool && room.game?.phase==="over" && room.recorded!==room.rack && !control.paused(room)){
-      const players=room.seats.map(p=>({id:Social.publicId(p),name:p.name}));
+      const players=room.seats.map(p=>({id:Social.publicId(p),name:p.name,bot:!!p.bot}));
       (room.results??=[]).push(engine(room).result(room.game,players));
       room.recorded=room.rack;
     }
@@ -107,8 +118,8 @@ function attachDuel(server, kind = "duel") {
     ensure(!(room.rollingUntil > Date.now()) && !room.pending && room.game && room.rack === data.rack, "请等待本杆结束 / Wait for the current shot");
     const replay = engine(room).move(room.game, id, data);
     stop(room); control.touch(room, room.seats[id]);
-    // Only server-driven shots need a wind-up. Keep it on the same clock
-    // as the roll so a continuation cannot interrupt the previous replay.
+    // Manual shots start at the player's pull distance. Bots also line up
+    // and feather the cue. Both use the same clock as the ball replay.
     if (room.seats[id].bot || room.seats[id].auto) {
       const { angle, side, top, power } = data;
       replay.stroke = { angle, side, top, power, windup: 1300 };

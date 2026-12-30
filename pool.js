@@ -127,7 +127,8 @@
   const management=UI.mountRoomControl(()=>state.local?null:state.control,send,()=>$("management"));
   const archives=BoardGameArchives.mount({game:"pool",send,name:()=>$("name").value,anchor:$("archive"),
     view:()=>state.local?{code:state.code,host:"local",you:"local",started:!!game()&&!replay,seats:state.seats}:state.control,
-    local:{active:()=>!!state.local,snapshot:()=>({format:"boardclub-save",version:1,game:"pool",savedAt:new Date().toISOString(),positions:state.seats.map((_,i)=>i),config:{variant:state.variant,perspective:state.perspective,guide:state.guide},progress:game()}),
+    local:{active:()=>!!state.local,snapshot:()=>({format:"boardclub-save",version:1,game:"pool",savedAt:new Date().toISOString(),positions:state.seats.map((_,i)=>i),config:{variant:state.variant,perspective:state.perspective,guide:state.guide},progress:game(),
+      results:E.saveResults(state.results,state.seats.map(p=>p.socialId))}),
       finish:()=>setState({...localState(),game:null})}});
   function send(data) {
     if(state.local && data.type==="reaction"){
@@ -197,7 +198,7 @@
     const id=state.pending.id;
     confirmAction("对方邀请换边再来一局 / Swap sides and play again?",accept=>send({type:"respond",id,accept}));
   }
-  const busy=()=>!!replay || waiting || performance.now()<until;
+  const busy=()=>!!replay || !!waiting || performance.now()<until;
   const canPlay=()=>!busy() && game()?.phase==="playing" && !state.control?.paused && !state.pending &&
     (state.local || (connected && game().current===state.you && !state.seats[state.you]?.auto));
   function closest(g,from=cue){
@@ -220,25 +221,26 @@
     const positions=replay?.positions || (game() || E.createGame()).balls.slice();
     if(!replay && cue) positions[0]=cue;
     const first=!placing&&state.perspective==="first";
-    view.draw({positions,angle,side,top,first,orbit,cueOffset:replay?.cueOffset,
+    const cueOffset=replay?replay.cueOffset:waiting?E.pullDistance(waiting.power):null;
+    view.draw({positions,angle,side,top,first,orbit,cueOffset,layout:replay?.layout,
       eyeHeight:.165+.071*Math.min(0,stance),lookAngle:replay?.yaw??looking(),
       zoom:placing?placing.zoom:zoom,focus:placing?placing.focus:focus,guide:state.guide,lift:first?(replay?.lift??standing()):0,power:Number($("power").value)/100,
       moving:!!replay&&!replay.preparing,returning:replay?.settle,origin:replay?.origin,showAim:canPlay()&&!placing});
   }
   function strokeOffset(stroke,ms,travel,reduced){
-    const reach=.065+.16*stroke.power;
-    const contact=Math.sqrt(E.R**2-(stroke.side*.014)**2-(.003+stroke.top*.014)**2);
-    if(reduced)return ms<0?contact+.012:null;
+    const reach=stroke.manual?E.pullDistance(stroke.power):.065+.16*stroke.power;
+    if(reduced)return ms<0?.012:null;
     // Feather, pause, draw, then accelerate through the original cue-ball position.
     if(ms<0){
       const t=1+ms/stroke.windup;
-      if(t<.5)return contact+.012+.045*Math.sin(t*2*Math.PI)**2;
-      if(t<.88)return contact+.012+(reach-.012)*smooth((t-.5)/.38);
-      return contact+reach*(1-((t-.88)/.12)**2);
+      if(stroke.manual)return reach*(1-t*t);
+      if(t<.5)return .012+.045*Math.sin(t*2*Math.PI)**2;
+      if(t<.88)return .012+(reach-.012)*smooth((t-.5)/.38);
+      return reach*(1-((t-.88)/.12)**2);
     }
     if(ms>=300)return null;
     const follow=Math.min(travel*.8,reach*.55*(1-Math.exp(-ms/40)));
-    return contact-follow+.32*smooth(clamp((ms-92)/208,0,1));
+    return -follow+.32*smooth(clamp((ms-92)/208,0,1));
   }
   function play(data,before=game()) {
     const {frames,duration,sounds,stroke}=data;
@@ -249,31 +251,43 @@
     const first=state.perspective==="first",initial=first?standing():0;
     const from=looking(),yaw=stroke?.angle??from;
     const turn=Math.atan2(Math.sin(yaw-from),Math.cos(yaw-from));
-    const shot=replay={origin,before,yaw,lift:initial},start=performance.now()+(stroke?.windup||0);
+    const shot=replay={origin,before,yaw,lift:initial,preparing:!!stroke};
     const rise=Math.min(1080,duration*.9),returnTime=reduced?0:first?1150:440;
     if(stroke){
+      shot.layout=frames[0].map(p=>p&&[p[0]/10000,p[1]/10000]);
       angle=stroke.angle;side=stroke.side;top=stroke.top;
-      stance=0;orbit=null;zoom=1;focus=null;
+      if(!stroke.manual||orbit){stance=0;orbit=null;zoom=1;focus=null;}
     }
-    placing=false;let index=0;
+    placing=false;
+    if(stroke){
+      shot.positions=shot.layout;
+      shot.cueOffset=strokeOffset(stroke,-stroke.windup,0,reduced);
+      shot.yaw=from;
+    }
+    const start=performance.now()+(stroke?.windup||0);
+    let index=0;
     function frame(){
       if(replay!==shot)return;
-      const elapsed=performance.now()-start;
+      // Never drop the frame where the tip meets the white, even if a slow
+      // renderer skips the whole forward stroke. Catch up on the next frame.
+      let elapsed=performance.now()-start;
+      if(shot.preparing&&elapsed>=0&&!reduced)elapsed=0;
       if(elapsed>=duration+returnTime){
         replay=null;resetShot();render();return;
       }
       shot.preparing=elapsed<0;
       const t=clamp((elapsed/rise-.14)/.86,0,1);
-      shot.lift=reduced?1:(stroke?0:initial)+(1-(stroke?0:initial))*smooth(t);
+      const base=stroke&&!stroke.manual?0:initial;
+      shot.lift=reduced?1:base+(1-base)*smooth(t);
       if(stroke){
-        const lineUp=reduced?1:smooth(clamp((elapsed+stroke.windup)/520,0,1));
+        const lineUp=reduced?1:smooth(clamp((elapsed+stroke.windup)/Math.min(520,stroke.windup),0,1));
         shot.yaw=from+turn*lineUp;
-        if(shot.preparing)shot.lift=initial*(1-lineUp);
+        if(shot.preparing&&!stroke.manual)shot.lift=initial*(1-lineUp);
       }
       if(elapsed>=duration){
         if(!shot.returning){
           shot.returning=true; resetShot();
-          shot.positions=game().balls;shot.origin=cue;
+          shot.positions=game().balls;shot.origin=cue;shot.layout=null;
           shot.cueOffset=null;
           shot.turn=Math.atan2(Math.sin(angle-yaw),Math.cos(angle-yaw));
         }
@@ -301,14 +315,14 @@
       }
       draw();requestAnimationFrame(frame);
     }
-    frame();render();
+    render();requestAnimationFrame(frame);
   }
   function shoot(){
     if(!canPlay()||placing||orbit||!Number($("power").value))return;
     const g=game(), data={type:"move",rack:state.rack,revision:g.revision,angle,side,top,power:Number($("power").value)/100,...(g.hand?{cue}:{})};
     if(E.snooker&&!$("nominate").hidden&&$("nominate").value)data.nominate=Number($("nominate").value);
     clearPull();
-    if(!state.local){waiting=send(data);render();return;}
+    if(!state.local){waiting=send(data)&&data;render();return;}
     try {
       const before={...g,history:g.history?.slice()};
       const shot=E.move(g,g.current,data);state.you=g.current;persist();play(shot,before);
@@ -439,9 +453,10 @@
       '<em>'+p.wins+' 胜 / W</em><small>'+p.losses+' 负 / L</small></span>').join("");
     $("pastRacks").hidden=!shown.length;
     $("rackList").innerHTML=shown.map(({players,winner,scores},i)=>{
-      const score=scores?'<br>'+players.map((p,n)=>esc(p.name)+' '+scores[n]).join(' · '):
-        ' · '+esc(players[1-winner].name)+' 负 / Lost';
-      return '<li><span>第 '+(i+1)+' 局 / Rack '+(i+1)+'</span><span><strong>'+esc(players[winner].name)+
+      const names=players.map(p=>esc(p.name)+(p.bot?" (AI)":""));
+      const score=scores?'<br>'+players.map((p,n)=>names[n]+' '+scores[n]).join(' · '):
+        ' · '+names[1-winner]+' 负 / Lost';
+      return '<li><span>第 '+(i+1)+' 局 / Rack '+(i+1)+'</span><span><strong>'+names[winner]+
         ' 胜 / Wins</strong>'+score+'</span></li>';
     }).reverse().join("");
   }
@@ -593,7 +608,11 @@
   function aimAt(e){
     if(!canPlay())return;
     const p=view.point(e);
-    if(p && Math.hypot(p[0]-cue[0],p[1]-cue[1])>.02)rotate(Math.atan2(p[1]-cue[1],p[0]-cue[0]));
+    if(!p)return;
+    const dx=p[0]-cue[0],dy=p[1]-cue[1],touch=e.pointerType==="touch";
+    // A finger holds the butt behind the white; a mouse points at the target.
+    if(Math.hypot(dx,dy)>(touch?E.R*1.4:.02))
+      rotate(touch?Math.atan2(-dy,-dx):Math.atan2(dy,dx));
   }
   table.onpointermove=e=>{
     const last=fingers.get(e.pointerId);
@@ -682,8 +701,9 @@
   window.addEventListener("blur",abort);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)abort();});
   document.addEventListener("keydown",e=>{if(e.key==="Escape")abort();});
-  $("minus").onclick=()=>rotate(angle-Math.PI/1800);
-  $("plus").onclick=()=>rotate(angle+Math.PI/1800);
+  const fineStep=.02*Math.PI/180;
+  $("minus").onclick=()=>rotate(angle-fineStep);
+  $("plus").onclick=()=>rotate(angle+fineStep);
   $("dial").onkeydown=$("table").onkeydown=e=>{
     if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();$(e.key==="ArrowLeft"?"minus":"plus").click();}
   };

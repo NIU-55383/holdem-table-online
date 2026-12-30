@@ -128,10 +128,22 @@ async function main() {
       await screenshot("top");
       const a=await pixels(p);console.log(width,"Top",a);assert(a.green>500 && a.bright>20 && a.overflow<=1);
       assert.equal(await p.locator("#shoot,#ready").count(),0);
+      if(width<600){
+        const box=await p.locator("#table").boundingBox();
+        const x=box.x+box.width/2,y=box.y+box.height*.88;
+        await p.touchscreen.tap(x,y);
+        assert(Math.abs(parseFloat(await p.textContent("#degree")))<1);
+        const cdp=await p.context().newCDPSession(p);
+        for(const [type,dx] of [["touchStart",0],["touchMove",55],["touchEnd",0]])
+          await cdp.send("Input.dispatchTouchEvent",{type,touchPoints:type==="touchEnd"?[]:[{x:x+dx,y}]});
+        assert(parseFloat(await p.textContent("#degree")) < -10);
+        await screenshot("touch-aim");
+      }
       await pull(p,true);
       assert(await p.isEnabled("#power"));
       await p.click("#mode");await p.click("#first");await p.selectOption("#guide","medium");
       await p.click("#startLocal");await p.click("#plus");
+      assert.equal(await p.textContent("#degree"),"0.02°");
       await p.locator("#spot").click({position:{x:20,y:19}});
       assert.notEqual(await p.textContent("#spinText"),"中杆");
       const aim=await p.textContent("#degree");
@@ -195,7 +207,20 @@ async function main() {
         await p.reload();await p.waitForSelector("#degree:not(:empty)");
       }
       const before=await pixels(p);
+      await p.evaluate(()=>{
+        window.manualSamples=[];
+        const original=THREE.Scene.prototype.onBeforeRender;
+        THREE.Scene.prototype.onBeforeRender=function(...args){
+          const cue=this.getObjectByName("pool-cue");
+          if(cue?.visible&&document.querySelector("#turn").textContent.includes("In play"))
+            window.manualSamples.push(cue.position.toArray());
+          return original.apply(this,args);
+        };
+      });
       await pull(p);await p.waitForTimeout(450);await screenshot("watch");
+      assert(await p.evaluate(()=>window.manualSamples.some(([x,y,z])=>{
+        const [a,b,c]=window.manualSamples[0];return Math.hypot(x-a,y-b,z-c)>.025;
+      })),"Manual stroke must advance after release: "+JSON.stringify(await p.evaluate(()=>window.manualSamples)));
       assert.notEqual((await pixels(p)).checksum,before.checksum);
       await p.waitForSelector("#power:enabled");
       await screenshot("after");
@@ -211,7 +236,13 @@ async function main() {
       await p.click("#rematch");
       await p.reload();await p.waitForSelector("#standings b");
       assert.equal(await p.locator("#standings>span").filter({hasText:"1 胜"}).locator("b").textContent(),winner);
-      await p.click("#pastRacks summary");await screenshot("results");
+      await p.waitForSelector("#rackList li");await screenshot("results");
+      await p.click("#download");
+      const saved=p.waitForEvent("download");await p.click('[data-archive="prepare"]');
+      const record=JSON.parse(fs.readFileSync(await (await saved).path(),"utf8"));
+      assert.equal(record.results.length,1);
+      assert.deepEqual(record.results[0].players.map(p=>p.seat),[1,0]);
+      await p.click('[data-archive="cancel"]');
       assert((await pixels(p)).overflow<=1);
       await checkCamera(p,width,"heyball");
       await checkCamera(p,width,"snooker");
@@ -258,7 +289,10 @@ async function main() {
         const original=THREE.Scene.prototype.onBeforeRender;
         THREE.Scene.prototype.onBeforeRender=function(...args){
           const cue=this.getObjectByName("pool-cue");
-          if(cue?.visible&&document.querySelector("#turn").textContent.includes("In play")){
+          // The opening miss gives both bots four points. Ignore the human's
+          // new forward stroke while the displayed pre-shot scores are zero.
+          if(cue?.visible&&parseInt(document.querySelector("#player1 .points")?.textContent)===4&&
+             document.querySelector("#turn").textContent.includes("In play")){
             window.strokeSamples.push(cue.position.toArray());
           }
           return original.apply(this,args);

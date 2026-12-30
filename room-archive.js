@@ -241,6 +241,10 @@ function encode(kind, room) {
   }
   const archive = { format: FORMAT, version: 1, game: kind, savedAt: new Date().toISOString(),
     positions: seats.map((p, i) => p.position ?? i), config, progress };
+  if(kind==="pool"){
+    const {publicId}=require("./game-social");
+    archive.results=require("./pool-engine").saveResults(room.results,seats.map(publicId));
+  }
   checkTree(archive);
   fail(Buffer.byteLength(JSON.stringify(archive)) <= MAX_BYTES, "存档超过 2 MB / Save exceeds 2 MB");
   return archive;
@@ -390,6 +394,28 @@ function validateProgress(kind, g, count, config) {
   return g;
 }
 
+function poolResults(results,count,progress){
+  fail(Array.isArray(results));
+  const saved=results.map(r=>{
+    fail(Array.isArray(r?.players)&&r.players.length===count&&integer(r.winner,0,count-1));
+    const used=new Set();
+    const players=r.players.map(p=>{
+      fail(integer(p?.seat,-1,count-1)&&typeof p.bot==="boolean"&&!used.has(p.seat));
+      if(p.seat!==-1)used.add(p.seat);
+      return {seat:p.seat,bot:p.bot};
+    });
+    if(progress.scores)fail(Array.isArray(r.scores)&&r.scores.length===count&&r.scores.every(v=>integer(v,0,1e7)));
+    else fail(r.scores===undefined);
+    return {players,winner:r.winner,scores:r.scores};
+  });
+  if(progress.phase==="over"&&saved.length){
+    const last=saved.at(-1);
+    fail(last.winner===progress.winner&&last.players.every((p,i)=>p.seat===i||p.seat===-1));
+    if(progress.scores)fail(progress.scores.every((v,i)=>v===last.scores[i]));
+  }
+  return saved;
+}
+
 function decode(input, allowed) {
   fail(Buffer.byteLength(JSON.stringify(input)) <= MAX_BYTES, "文件过大，最大 2 MB / File too large; maximum 2 MB");
   checkTree(input);
@@ -406,6 +432,7 @@ function decode(input, allowed) {
   const room = { ...config, host: "", seats, game: progress, chat: [], pending: null, seatSwap: null, job: null, timer: null, timerKey: null, updated: Date.now(), archiveRestoring: true };
   if (["gomoku", "gomoku3", "xiangqi"].includes(kind)) room.kind = kind;
   if (kind === "pool") Object.assign(room,{kind, perspective:config.perspective || "third", guide:config.guide || "full", difficulty:"normal", rack:crypto.randomUUID()});
+  if (kind === "pool" && a.results!==undefined) room.savedResults=poolResults(a.results,count,progress);
   if (kind === "million") { room.generation = crypto.randomUUID(); room.negotiationUntil = Date.now() + 5000; }
   if (kind === "poker") {
     Object.assign(room, pick(progress, POKER), { game: undefined, hostId: "", originalHostId: "", botSerial: 0, nextHandAt: 0, playerReads: {}, botTimer: null, autoNextTimer: null });

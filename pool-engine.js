@@ -270,7 +270,9 @@
     if(snooker)rules.check(g,a);
     const r=simulate(balls,a);
     settle(g,r,a);
-    return {frames:r.frames,sounds:r.sounds,duration:r.duration,revision:g.revision};
+    const {angle,side,top,power}=a;
+    return {frames:r.frames,sounds:r.sounds,duration:r.duration,revision:g.revision,
+      stroke:{angle,side,top,power,windup:210,manual:true}};
   }
   function bot(g) {
     const cue=g.balls[0], options=[], base={revision:g.revision,side:0,top:0,...(g.hand?{cue}:{})};
@@ -343,6 +345,14 @@
     if(game.phase!=="over")return null;
     return {players,winner:game.winner,scores:game.scores?.slice()};
   }
+  // Preserve historical shooting order against the seats at export, without
+  // putting any former player's name, avatar or public identifier in a save.
+  function saveResults(results=[],ids){
+    return results.map(({players,winner,scores})=>({
+      players:players.map(p=>({seat:ids.indexOf(p.id),bot:!!p.bot})),winner,
+      ...(scores?{scores:scores.slice()}:{})
+    }));
+  }
   function validate(g) {
     if(snooker)return rules.validate(g);
     ensure(Object.keys(g).every(k=>["type","phase","current","balls","groups","hand","revision","winner","reason"].includes(k)));
@@ -356,5 +366,6 @@
     else ensure(g.hand!=="break" || g.phase==="over");
     return g;
   }
-  return {...rules,snooker,W,H,R,head,guides,trace,predict,pockets,wells,jaw,cushions,createGame,group,targets,legalSpot,simulate,settle,move,bot,resign,result,validate};
+  const pullDistance=power=>.009+power*.19;
+  return {...rules,snooker,W,H,R,head,guides,trace,predict,pockets,wells,jaw,cushions,createGame,group,targets,legalSpot,simulate,settle,move,bot,resign,result,validate,pullDistance,saveResults};
 });

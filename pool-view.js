@@ -1,5 +1,59 @@
 "use strict";
-window.createPoolView = function (canvas,engine) {
+const cueTip=snooker=>snooker?.0047:.006;
+
+function poolCuePose({W,H,R,snooker,pullDistance},data){
+  const {positions,layout=positions,angle,side,top,power}=data;
+  const [cx,cy]=data.origin||positions[0], x=Math.cos(angle),y=Math.sin(angle);
+  const tip=cueTip(snooker), s=side*.014;
+  const ox=cx-s*y,oy=cy+s*x;
+  const behind=p=>(ox-p[0])*x+(oy-p[1])*y;
+  const lateral=p=>(p[1]-oy)*x-(p[0]-ox)*y;
+  function edge(dx,dy,inset){
+    const limit=(p,d,size)=>Math.abs(d)<1e-8?Infinity:((d>0?size-p:p)-inset)/Math.abs(d);
+    return Math.max(0,Math.min(limit(ox,dx,W),limit(oy,dy,H)));
+  }
+  // The shaft tapers before the first brass ring. Allow for the deepest
+  // follow-through when estimating its thickness over a stationary ball.
+  const radius=b=>b>.69?.016:tip+(.011-tip)*Math.min(1,(Math.max(0,b)+.15)/.826);
+  const pad=radius(edge(-x,-y,0))+.001;
+  const railHeight=.044+pad-R;
+  const back=edge(-x,-y,pad);
+  const maxTilt=.68;
+  let h=Math.max(.003+top*.014,railHeight*Math.cos(maxTilt)-back*Math.sin(maxTilt));
+  // In the vertical plane of the shot, h is perpendicular to the cue.
+  // Find the lowest tangent clearing every obstacle, using the pre-shot
+  // layout so the butt never swings down as a ball rolls out of the way.
+  const obstacles=[];
+  for(const p of layout.slice(1)){
+    if(!p)continue;
+    const b=behind(p),l=lateral(p),r=R+radius(b)+.001;
+    if(b<=0||b>1.8||Math.abs(l)>=r)continue;
+    const clearance=Math.sqrt(r*r-l*l);
+    h=Math.max(h,clearance-b*Math.sin(maxTilt));
+    obstacles.push({b,clearance});
+  }
+  let tilt=Math.max(.085,Math.atan2(railHeight,back)-Math.asin(Math.min(1,h/Math.hypot(railHeight,back))));
+  for(const {b,clearance} of obstacles)
+    tilt=Math.max(tilt,Math.asin(Math.min(1,(clearance-h)/b)));
+  const cos=Math.cos(tilt),sin=Math.sin(tilt);
+  // Contact is with the flat leather disc, not the point at its centre.
+  const contact=gap=>Math.sqrt(R*R-Math.max(0,gap-tip)**2);
+  let d=contact(Math.hypot(h,s))+(data.cueOffset??pullDistance(power));
+  // Stop the forward stroke at the cloth, the opposite rail, or a ball
+  // returning towards the tip. Only the rendered cue moves, never a ball.
+  d=Math.max(d,(.001+tip*cos-R-h*cos)/sin,(h*sin-edge(x,y,tip+.001))/cos);
+  for(const p of positions){
+    if(!p)continue;
+    const b=behind(p),drop=.133*(p[3]||0);
+    const gap=Math.hypot(lateral(p),h+b*sin+drop*cos);
+    if(gap<R+tip)d=Math.max(d,b*cos-drop*sin+contact(gap));
+  }
+  const offset=d*cos-h*sin;
+  return {x:ox-x*offset,y:R+h*cos+d*sin,z:oy-y*offset,cos,sin,h};
+}
+
+if(typeof window==="undefined")module.exports=poolCuePose;
+else window.createPoolView = function (canvas,engine) {
   const T=THREE, {W,H,R,wells,cushions,jaw,head,snooker}=engine, scene=new T.Scene();
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
   renderer.setPixelRatio(Math.min(2,devicePixelRatio));
@@ -48,7 +102,7 @@ window.createPoolView = function (canvas,engine) {
   const felt=texture(2048,1024,(ctx,w,h)=>{
     ctx.save();ctx.scale(1.54,1);
     const g=ctx.createRadialGradient(w/3.08,h*.46,52,w/3.08,h*.5,h*.86);
-    g.addColorStop(0,snooker?"#40985c":"#24947f");g.addColorStop(.67,snooker?"#2d824b":"#187968");g.addColorStop(1,snooker?"#175935":"#0a5148");
+    g.addColorStop(0,"#70c94f");g.addColorStop(.67,"#45a644");g.addColorStop(1,"#287534");
     ctx.fillStyle=g;ctx.fillRect(0,0,w,h);ctx.restore();
     grain(ctx,w,h,19);
     // Ambient occlusion on the cloth follows the six real cushion segments.
@@ -105,7 +159,7 @@ window.createPoolView = function (canvas,engine) {
   });
   nap.wrapS=nap.wrapT=T.RepeatWrapping;nap.repeat.set(W/.28,H/.28);
   const baize=new T.MeshPhongMaterial({map:felt,bumpMap:nap,bumpScale:.00014,
-    color:0xbababa,specular:0x18382a,shininess:13});
+    color:0xdadada,specular:0x20381a,shininess:13});
   const slate=solid(cloth,0,0,baize);
   const {uv,position}=slate.geometry.attributes;
   for(let i=0;i<uv.count;i++)uv.setXY(i,position.getX(i)/W,1+position.getY(i)/H);
@@ -123,7 +177,7 @@ window.createPoolView = function (canvas,engine) {
   gold.envMap=panorama;gold.combine=T.AddOperation;gold.reflectivity=.28;
   const leatherMap=texture(512,512,(ctx,w,h)=>{ctx.fillStyle="#aaa";ctx.fillRect(0,0,w,h);grain(ctx,w,h,100);});
   leatherMap.wrapS=leatherMap.wrapT=T.RepeatWrapping;leatherMap.repeat.set(7,7);
-  const rail=mat(snooker?0x28864c:0x117456,9), trim=mat(0x251e1c,42), leather=mat(snooker?0xb08354:0x33201b,12);
+  const rail=mat(0x39883b,9), trim=mat(0x251e1c,42), leather=mat(snooker?0xb08354:0x33201b,12);
   leather.bumpMap=leatherMap;leather.bumpScale=.0006;
   rail.bumpMap=nap;rail.bumpScale=.00009;
   rail.specular.setHex(0x111511);
@@ -223,7 +277,7 @@ window.createPoolView = function (canvas,engine) {
     }
     grain(c,w,h,10);
   });
-  const tip=snooker?.0047:.006;
+  const tip=cueTip(snooker);
   shaft(0,.006,tip,tip,mat(0x5198ad));shaft(.006,.024,tip,tip,snooker?gold:ivory);
   shaft(.024,.85,.011,tip,ash);shaft(.85,1.43,.016,.011,dark);
   for(const v of [.85,.883,1.35])shaft(v,v+.009,.016,.016,gold);
@@ -341,11 +395,12 @@ window.createPoolView = function (canvas,engine) {
   }
   let portrait=false,first=false,previous=null;
   const axis=new T.Vector3();
-  function camera(data,aspect,cx,cy,lift){
+  function camera(data,aspect,cx,cy,lift,pose){
     const mix=T.MathUtils.lerp, yaw=data.lookAngle;
     const x=Math.cos(yaw),z=Math.sin(yaw);
     const close=Math.max(1,data.zoom);
-    const near=.52/Math.pow(close,.63), height=data.eyeHeight;
+    const near=.52/Math.pow(close,.63);
+    const height=pose?Math.max(data.eyeHeight,R+(pose.h+near*pose.sin+.045)/pose.cos):data.eyeHeight;
     const ahead=.63/close;
     // The eye is 1.76 m above the floor when upright. Step back on the
     // floor to fit the rails on narrow screens, never crane up over the table.
@@ -370,7 +425,7 @@ window.createPoolView = function (canvas,engine) {
     }
     // Raise the head along the cue first, then step back from the rail.
     const stepBack=lift*lift*(2-lift);
-    const pitch=mix(Math.atan2(height-R,near+ahead),upright,lift);
+    const pitch=mix(Math.max(Math.atan2(height-R,near+ahead),Math.atan2(height-R,near)-.18),upright,lift);
     eye.aspect=aspect;
     eye.fov=mix((portrait?59:46)/Math.pow(close,.15),T.MathUtils.radToDeg(2*halfFov),stepBack);
     eye.position.set(mix(cx-near*x,W/2-distance*x,stepBack),mix(height,standing,lift),mix(cy-near*z,H/2-distance*z,stepBack));
@@ -392,7 +447,7 @@ window.createPoolView = function (canvas,engine) {
   }
   function draw(data) {
     previous=data;
-    const {positions,angle,showAim,power,side,top,moving}=data;
+    const {positions,angle,showAim,moving}=data;
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w||!h)return;
     const aspect=w/h;
@@ -406,8 +461,10 @@ window.createPoolView = function (canvas,engine) {
     const fx=bound(center[0],W,portrait?half/aspect:half),fy=bound(center[1],H,portrait?half:half/aspect);
     ortho.position.set(fx,4,fy);ortho.up.set(portrait?1:0,0,portrait?0:-1);ortho.lookAt(fx,0,fy);
     const x=Math.cos(angle),y=Math.sin(angle),[cx,cy]=data.origin||positions[0]||[W/2,H/2];
+    cue.visible=data.cueOffset!=null||showAim&&!moving;
+    const pose=cue.visible||first&&data.layout?poolCuePose(engine,data):null;
     if (first) {
-      camera(data,aspect,cx,cy,lift);
+      camera(data,aspect,cx,cy,lift,pose);
     } else {
       Object.assign(ortho,{left:-half,right:half,top:half/aspect,bottom:-half/aspect,near:.01,far:10});
       ortho.updateProjectionMatrix();
@@ -433,13 +490,10 @@ window.createPoolView = function (canvas,engine) {
       }
       ball.last=p;
     });
-    cue.visible=data.cueOffset!=null||showAim&&!moving;
     aim.visible=showAim&&!moving&&data.guide!=="off";
     if(cue.visible) {
-      const off=data.cueOffset??(.037+power*.19);
-      const rise=data.cueOffset==null?0:(off-R)*.085;
-      cue.position.set(cx-x*off-side*y*.014,R+.003+top*.014+rise,cy-y*off+side*x*.014);
-      cue.quaternion.setFromUnitVectors(up,new T.Vector3(-x,.085,-y).normalize());
+      cue.position.set(pose.x,pose.y,pose.z);
+      cue.quaternion.setFromUnitVectors(up,axis.set(-x*pose.cos,pose.sin,-y*pose.cos));
     }
     if(aim.visible)aimPath(data,cx,cy,x,y);
     else requested=null;

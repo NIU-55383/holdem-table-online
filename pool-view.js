@@ -452,12 +452,15 @@ else window.createPoolView = function (canvas,engine) {
     if(!w||!h)return;
     const aspect=w/h;
     if (canvas.width!==Math.floor(w*renderer.getPixelRatio()) || canvas.height!==Math.floor(h*renderer.getPixelRatio())) renderer.setSize(w,h,false);
-    portrait=aspect<.94;first=data.first;
-    const a=Math.max((portrait?H:W)+.36,((portrait?W:H)+.36)*aspect)/2;
+    // A longer score or foul message must not rotate the table mid-rack.
+    portrait=innerHeight>innerWidth+200;first=data.first;
+    // Fit the entire wooden surround with a small margin beyond its .134 m lip.
+    const border=.145;
+    const a=Math.max((portrait?H:W)+2*border,((portrait?W:H)+2*border)*aspect)/2;
     const lift=data.lift||0, zoom=(data.zoom||1)*(1-lift)+lift;
     const half=a/zoom;
     const center=data.focus||[W/2,H/2];
-    const bound=(v,size,r)=>Math.max(Math.min(size/2,r-.16),Math.min(Math.max(size/2,size-r+.16),v));
+    const bound=(v,size,r)=>Math.max(Math.min(size/2,r-border),Math.min(Math.max(size/2,size-r+border),v));
     const fx=bound(center[0],W,portrait?half/aspect:half),fy=bound(center[1],H,portrait?half:half/aspect);
     ortho.position.set(fx,4,fy);ortho.up.set(portrait?1:0,0,portrait?0:-1);ortho.lookAt(fx,0,fy);
     const x=Math.cos(angle),y=Math.sin(angle),[cx,cy]=data.origin||positions[0]||[W/2,H/2];

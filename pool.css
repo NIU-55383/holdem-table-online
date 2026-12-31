@@ -8,37 +8,47 @@ button:not(:disabled):hover,a.tool:hover{background:#82998d25}
 button:disabled{opacity:.43;cursor:default}
 button:focus-visible,a:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid #deab41;outline-offset:2px}
 button svg,a svg{width:19px;height:19px;flex:none}
-.top{display:flex;gap:14px;align-items:center;min-height:66px;padding:10px max(16px,calc((100% - 1340px)/2));border-bottom:1px solid #ffffff1c;background:#142322;flex-wrap:wrap}
+.play-screen{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:4px 14px;border-bottom:1px solid #ffffff1c;background:#142322}
 h1,h2{font-size:20px;line-height:1.3}
 small{font-size:12px;color:var(--muted);font-weight:500}
 h1 small,h2 small{margin-left:6px;font-size:14px}
 .tools,.fine,.switch,footer,.identity,form,#management,.heading{display:flex;align-items:center;gap:8px}
-.tools{margin-left:auto;flex-wrap:wrap}
+.tools{margin-left:auto;flex-wrap:wrap;justify-content:flex-end;gap:5px}
 .tool{padding:0;min-width:39px;width:39px;height:39px}
+.top h1{font-size:17px}
+.top h1 small{font-size:12px}
+.top .tool,.top #mode,.top #management [data-room-manage]{min-height:36px;height:36px;font-size:13px}
+.top .tool,.top #management [data-room-manage]{min-width:36px;width:36px;padding:0}
+.top .tool,.top #management [data-room-manage]{border-color:transparent;color:#c0d8d0}
 #management:empty,#management:not(:has(.room-control-bar:not([hidden]))){display:none}
 #management .room-control-bar{margin:0;max-width:100%;flex-wrap:wrap}
-main{max-width:1380px;padding:0 22px 14px;margin:auto}
-.scoreboard{display:grid;grid-template-columns:1fr minmax(200px,31%) 1fr;align-items:center;gap:10px;min-height:91px;padding:14px 6px}
-.players,.player{display:flex;align-items:center;gap:14px;min-width:0}
+/* The canvas takes the remaining viewport, including space freed by shorter labels. */
+main{flex:1 0 auto;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(240px,1fr) auto}
+.scoreboard{grid-row:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,34%) minmax(0,1fr);align-items:center;gap:10px;padding:8px 18px;line-height:1.25}
+.players,.player{display:flex;align-items:center;gap:10px;min-width:0}
 .players.right,.right .player{flex-direction:row-reverse;text-align:right}
-.players strong,.player strong{display:block;overflow-wrap:anywhere;font-size:16px}
+.players strong,.player strong{display:block;overflow-wrap:anywhere;font-size:14px}
 .player>div{min-width:0}
-.player .game-avatar{width:44px;height:44px;--avatar-text:22px;--avatar-emoji:31px}
-.active .game-avatar{box-shadow:0 0 0 3px #13201e,0 0 0 5px var(--gold)}
+.scoreboard .player strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scoreboard .player small{display:block;font-size:11px}
+.player .game-avatar{width:34px;height:34px;--avatar-text:18px;--avatar-emoji:25px}
+.active .game-avatar{box-shadow:0 0 0 2px #13201e,0 0 0 4px var(--gold)}
 .active strong,.turn strong,.cap output{color:var(--gold)}
 .turn{text-align:center;overflow-wrap:anywhere}
 .turn strong,.turn small{display:block}
-.turn strong{font-size:18px}
+.turn strong{font-size:15px}
 .track{display:flex;gap:4px;flex-wrap:wrap;max-width:175px}
 .right .track{justify-content:end}
 .token{display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:var(--ball);box-shadow:inset 0 -3px 3px #0004, inset 0 1px 3px #fff7}
 .token.stripe{background:linear-gradient(#fff 20%,var(--ball) 20% 80%,#fff 80%)}
 .token b{font:800 10px/14px Arial;text-align:center;width:14px;border-radius:50%;background:#fff9ec;color:#142322}
-.stage{position:relative;height:clamp(340px,calc(100dvh - 335px),750px);min-width:0}
-#table{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.stage{grid-row:3;position:relative;min-width:0}
+#table{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 #notice{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;background:#142522f5;color:#ffe4a7;max-width:96%;width:max-content;padding:9px 16px;border-radius:5px;pointer-events:none}
-.console{display:grid;grid-template-columns:auto minmax(155px,1fr) auto minmax(145px,1fr) 144px;gap:26px;align-items:center;padding:18px 6px 12px;border-top:1px solid var(--line);margin-top:10px}
-.view,.power,.aim{display:grid;gap:8px;min-width:0}
+.console{grid-row:4;display:grid;grid-template-columns:auto minmax(155px,1fr) auto minmax(155px,1fr) 112px;gap:22px;align-items:center;padding:7px 18px max(7px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:#142322}
+.view,.power,.aim{display:grid;gap:3px;min-width:0}
+.fine button{min-width:44px;width:44px;height:44px}
 .switch{gap:0}
 .switch button{flex:1;white-space:nowrap;border-radius:0;padding:6px 11px;font-size:13px}
 .switch button:first-child{border-radius:6px 0 0 6px}
@@ -52,11 +62,11 @@ main{max-width:1380px;padding:0 22px 14px;margin:auto}
 .perspective button{display:grid;grid-template-columns:auto 1fr;gap:0 7px;text-align:left;line-height:1.3}
 .perspective svg{grid-row:span 2}
 .perspective small{font-size:11px}
-#place{min-height:32px;font-size:12px;padding:4px;color:var(--gold)}
+#place{min-height:34px;font-size:12px;padding:4px;color:var(--gold)}
 #place[aria-pressed=true]{background:var(--gold);color:#142522}
-.cap{display:flex;align-items:baseline;gap:6px;font-size:15px;font-weight:700;white-space:nowrap}
+.cap{display:flex;align-items:baseline;gap:6px;font-size:13px;font-weight:700;white-space:nowrap}
 .cap output{margin-left:auto;font-variant-numeric:tabular-nums}
-#dial{flex:1;cursor:ew-resize;height:38px;touch-action:none;position:relative;background:repeating-linear-gradient(90deg,#8fa9a3 0 1px,transparent 1px 7px) center / 100% 12px no-repeat}
+#dial{flex:1;cursor:ew-resize;height:44px;touch-action:none;position:relative;background:repeating-linear-gradient(90deg,#8fa9a3 0 1px,transparent 1px 7px) center / 100% 12px no-repeat}
 #dial:before{content:"";position:absolute;top:20%;height:60%;left:50%;width:3px;background:var(--gold)}
 .spin{display:flex;align-items:center;gap:13px}
 #spot{touch-action:none;cursor:crosshair;background:radial-gradient(circle at 34% 25%,#fff,#fdf7e4 55%,#aba890);border:2px solid #fff9de;border-radius:50%;width:80px;height:80px;position:relative;box-shadow:0 6px 10px #0005}
@@ -64,7 +74,7 @@ main{max-width:1380px;padding:0 22px 14px;margin:auto}
 #spot i{position:absolute;left:50%;top:50%;width:14px;height:14px;border-radius:50%;border:2px solid #fff;background:#d94a35;box-shadow:0 0 0 1px #813624;transform:translate(-50%,-50%)}
 #resetSpin{min-height:30px;padding:3px 5px;color:var(--muted);font-size:12px;margin-top:8px}
 #resetSpin svg{width:15px}
-#power{width:100%;margin:0;height:40px;cursor:grab;touch-action:none;user-select:none;appearance:none;
+#power{width:100%;min-width:0;margin:0;height:44px;cursor:grab;touch-action:none;user-select:none;appearance:none;
  background:linear-gradient(90deg,#6fddaf,#ffcf76 72%,#ff8760) left center / var(--pull,0%) 10px no-repeat,
  repeating-linear-gradient(90deg,#ffffff50 0 1px,transparent 1px 10%) center / 100% 16px no-repeat,
  linear-gradient(#405953,#405953) center / 100% 10px no-repeat}
@@ -76,10 +86,11 @@ main{max-width:1380px;padding:0 22px 14px;margin:auto}
 #cancelShot:disabled{color:var(--muted);background:transparent}
 #cancelShot:disabled small{color:inherit}
 #perspective{text-align:center}
-.shoot{background:var(--gold);color:#2b2519;min-height:70px;font-size:21px;gap:13px;line-height:1.3}
+.shoot{background:var(--gold);color:#2b2519;min-height:60px;font-size:16px;gap:6px;line-height:1.2}
 .shoot small{display:block;color:#635027}
 .shoot svg{width:24px;height:24px}
 .shoot:not(:disabled):hover{background:#ffe3ac}
+.match-info{padding:4px 16px 12px;max-width:1380px;margin:auto}
 footer{color:var(--muted);font-size:12px;justify-content:flex-end;flex-wrap:wrap}
 #status{margin-right:auto}
 footer button{min-height:32px;padding:3px 8px;border:0}
@@ -127,9 +138,9 @@ dialog::backdrop{background:#061a19ad}
 .three .turn{grid-column:1/-1;grid-row:2}
 .three .turn strong,.three .turn small{display:inline;margin:0 4px}
 .three #player1{justify-content:center}
-.points{font-size:24px;line-height:1.2;font-weight:bold;font-variant-numeric:tabular-nums}
+.points{font-size:20px;line-height:1.2;font-weight:bold;font-variant-numeric:tabular-nums}
 .points small{display:block}
-#snookerBar{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-bottom:8px;font-size:13px}
+#snookerBar{grid-row:2;display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:0 14px 4px;font-size:13px}
 #ballOn{margin-right:auto;color:var(--gold)}
 #snookerBar button,#nominate{min-height:36px;padding:5px 9px}
 #colourPick{position:relative;max-width:100%}
@@ -137,7 +148,6 @@ dialog::backdrop{background:#061a19ad}
 #nominate{font:inherit;font-weight:600;min-width:148px;max-width:100%;padding-left:32px;color:var(--ink);border:1px solid var(--line);background:#152823;border-radius:5px}
 #colourPick.changed #nominate{border-color:var(--gold);box-shadow:0 0 0 2px #ffda8755;background:#3d351e;color:var(--gold)}
 #colourPick option{background:#152823;color:var(--ink)}
-main:has(#snookerBar:not([hidden])) .stage{height:clamp(250px,calc(100dvh - 414px),750px)}
 #ledger{width:min(700px,96vw)}
 #history{max-height:68dvh;overflow:auto}
 #history table{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed}
@@ -150,85 +160,195 @@ main:has(#snookerBar:not([hidden])) .stage{height:clamp(250px,calc(100dvh - 414p
 #history small{display:block;color:#45635d;font-size:12px;margin-top:3px}
 #history thead{position:sticky;top:0;background:#eaf4ee}
 #setup .switch button{padding-inline:4px}
-@media(max-width:660px){
-  .three .players{flex-direction:column;align-items:start;text-align:left;gap:3px}
-  .three .player{flex-direction:row;text-align:left;gap:5px}
-  .three .player strong{font-size:12px}
-  .points{font-size:17px}
-  .points small{margin-left:5px;font-size:10px;display:inline}
-  #snookerBar{font-size:12px}
-  #scores{font-size:0;gap:0}
-  #snookerBar #scores{padding:6px;width:36px}
+@media(min-width:1050px){
+  .scoreboard.three{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(260px,34%);column-gap:16px}
+  .three .turn{grid-column:4;grid-row:1;text-align:right}
+  .three .turn strong,.three .turn small{display:block;margin:0}
+  .three .players.right,.three .right .player{flex-direction:row;text-align:left}
+  .three #player1{justify-content:start}
+  .points{padding-left:8px;border-left:1px solid var(--line)}
+  .points small{display:inline;margin-left:6px;font-size:11px}
+}
+@media(max-width:1049px){
+  .top{padding:4px 9px;gap:7px}
+  .tools{gap:3px}
+  .scoreboard{gap:5px;padding:7px 12px}
+  .players,.player{gap:7px}
+  .player .game-avatar{width:31px;height:31px;--avatar-text:16px;--avatar-emoji:23px}
+  .player strong,.turn strong{font-size:13px}
+  .turn small,.scoreboard .player small{font-size:10px}
+  .track{gap:3px}
+  .token{width:17px;height:17px}
+  .token b{font-size:9px;line-height:12px;width:12px}
+  #snookerBar{font-size:12px;padding:0 9px 4px;gap:5px}
+  #snookerBar #scores{padding:6px;width:36px;font-size:0;gap:0}
   #snookerBar #again{padding:4px;font-size:11px}
   #ballOn{flex:1;min-width:105px}
-  main:has(#snookerBar:not([hidden])) .stage{height:clamp(246px,calc(100dvh - 415px),160vw)}
-  #setup .settings{padding:12px}
-  #entry{gap:10px}
-}
-@media(max-height:510px) and (orientation:landscape){
-  #snookerBar{grid-column:1/-1;margin:0}
-  main:has(#snookerBar:not([hidden])) .stage{height:max(210px,calc(100dvh - 184px))}
-}
-@media(max-width:1040px){
- .console{gap:14px;grid-template-columns:auto 1fr auto 1fr 103px}
- .spin{gap:8px}#spot{width:68px;height:68px}
- .fine{gap:3px}.fine button{width:31px;min-width:31px}
- main{padding:0 12px 10px}
+  .console{gap:12px;grid-template-columns:auto 1fr auto 1fr 90px;padding-inline:12px}
+  .spin{gap:6px}
+  #spot{width:68px;height:68px}
+  .fine{gap:5px}
+  .shoot{padding:5px}
+  .shoot svg{display:none}
+  .points{font-size:18px}
+  .points small{font-size:10px}
 }
 @media(max-width:840px){
- .top{padding:7px 10px;gap:7px;min-height:52px}.tools{gap:5px}
- .console{grid-template-columns:auto 1fr auto;gap:8px 14px;padding:10px 0}
- .view{grid-row:1;grid-column:1}.aim{grid-column:2}.spin{grid-column:3;grid-row:1}
- .power{grid-column:1/3;grid-row:2;display:flex;align-items:center;gap:12px}
- .power .cap{min-width:108px}.power input{min-width:0}
- .shoot{grid-column:3;grid-row:2;min-height:49px;font-size:17px}
- .shoot small{display:inline;margin-left:6px}
- .scoreboard{gap:6px;min-height:82px}.players{flex-wrap:wrap;gap:6px}
- .player{gap:10px}.player .game-avatar{width:34px;height:34px;--avatar-text:18px;--avatar-emoji:24px}
- .player strong{font-size:14px}.player small{font-size:10px}.turn strong{font-size:15px}
- .stage{height:max(270px,calc(100dvh - 354px))}
+  .top h1{font-size:15px}
+  .top h1 small{display:none}
+  .players{flex-wrap:wrap}
+  .spin{position:relative;justify-content:center}
+  .spin .cap,#spinText{display:none}
+  #resetSpin{position:absolute;right:-3px;bottom:-3px;margin:0;border-radius:50%;background:#213c36;width:32px;height:32px;padding:0}
 }
-@media(max-width:620px) and (orientation:portrait){
- .top h1{font-size:16px}.top h1 small{display:none}
- .tools{gap:3px}.top{gap:5px;padding-inline:7px}
- .top #mode{gap:3px;padding-inline:4px}
- .top #mode svg{display:none}
- .top .tool,.tools .tool{min-width:32px;width:32px;height:34px;min-height:34px}
- #mode{min-height:34px;padding:4px 7px;font-size:12px}
- .stage{height:clamp(300px,calc(100dvh - 347px),165vw)}
- .scoreboard{grid-template-columns:1fr 1fr;padding:11px 5px 5px}
- .players{gap:4px;align-self:start}.turn{grid-column:1/-1;grid-row:2;line-height:1.3}
- .turn strong,.turn small{display:inline;font-size:12px}.turn small{margin-left:6px;font-size:11px}
- .player{gap:8px}.player .game-avatar{width:28px;height:28px;--avatar-text:16px;--avatar-emoji:22px}
- .track{gap:3px}.token{width:16px;height:16px}.token b{font-size:9px;line-height:12px;width:12px}
- .console{grid-template-columns:minmax(0,1fr) 82px;gap:6px 11px;margin:4px 0 0;padding:8px 0 3px}
- .view{display:flex;align-items:center;grid-column:1/-1;justify-content:space-between;gap:4px}
- #place{padding:3px 6px;font-size:11px}
- .spin{grid-row:2;grid-column:2;justify-content:center;position:relative}
- .spin .cap{display:none}#spot{width:60px;height:60px}#resetSpin{border:none;position:absolute;right:-4px;bottom:-6px;border-radius:20px;background:#243a36}
- #spinText{display:none}
- .aim{grid-row:2;grid-column:1;gap:0}
- .power{grid-column:1;grid-row:3;display:grid;gap:0}
- .shoot{grid-column:2;grid-row:3;font-size:16px;padding:5px}
- .shoot svg{display:none}.shoot small{display:block;margin:0}
- .cap{font-size:13px}#power{height:32px}footer{gap:0;font-size:11px}
+@media(max-width:700px){
+  .scoreboard{grid-template-columns:repeat(2,minmax(0,1fr));padding:6px 10px 4px;gap:4px 6px}
+  .scoreboard.three{gap:4px 6px}
+  .players{align-self:start;gap:3px 6px}
+  .player{gap:6px}
+  .player .game-avatar{width:28px;height:28px;--avatar-text:15px;--avatar-emoji:21px}
+  .scoreboard .player small{font-size:10px}
+  .scoreboard .player strong{font-size:12px}
+  .scoreboard .turn{grid-column:1/-1;grid-row:2;line-height:1.2}
+  .turn strong,.turn small{display:inline}
+  .turn strong{font-size:12px}
+  .turn small{margin-left:6px;font-size:11px}
+  .track{width:100%;max-width:none;align-items:center}
+  .track .group{width:auto;margin-right:3px}
+  .group,.track .group{font-size:10px}
+  .token{width:16px;height:16px}
+  .three .players,.three .player{flex-direction:row;text-align:left;justify-content:start;gap:3px 5px}
+  .three .player{max-width:100%}
+  .three #player1{justify-content:start}
+  .points{font-size:16px}
+  .points small{margin-left:4px;display:inline}
+  .match-info{padding-inline:10px}
+  #setup .settings{padding:12px}
+  #entry{gap:10px}
+  footer{gap:2px;font-size:11px}
+}
+@media(max-width:560px){
+  .top{gap:5px;padding:3px 6px}
+  .top .tool,.top #mode,.top #management [data-room-manage]{min-width:34px;min-height:36px;width:34px;height:36px}
+  .tools{gap:1px}
+  .top #mode{font-size:12px;width:auto;padding-inline:6px}
+  .top #mode svg{display:none}
+  .top h1{font-size:14px}
+  .three .players{flex-direction:column;align-items:flex-start}
+  .track .group{width:100%;margin:0}
+  .players.right{justify-content:flex-start}
+}
+@media(max-width:365px){
+  .top h1{display:none}
+  .top .tool,.top #management [data-room-manage]{min-width:32px;width:32px}
+  .top #mode{font-size:11px}
+  .scoreboard{padding-inline:7px}
+  #snookerBar{padding-inline:5px}
+  #nominate{min-width:130px}
+}
+/* Keep the two thumb sliders long. Spin takes the height of both the view
+   selector and aim row, rather than adding a separate row. */
+@media(max-width:700px) and (orientation:portrait), (max-width:700px) and (min-height:511px){
+  .console{grid-template-columns:minmax(0,1fr) 84px;align-items:center;gap:3px 10px;padding:5px 9px max(5px,env(safe-area-inset-bottom))}
+  .view{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:36px}
+  #place{min-height:36px;padding:4px 6px;font-size:11px;gap:4px}
+  #cameraMode button{min-height:36px;padding:3px 5px;font-size:11px}
+  #cameraMode small{font-size:10px}
+  .spin{grid-row:1/3;grid-column:2}
+  #spot{width:70px;height:70px}
+  #resetSpin{bottom:-6px}
+  .aim,.power{grid-column:1;grid-template-columns:61px minmax(0,1fr);gap:6px;align-items:center}
+  .aim{grid-row:2}
+  .power{grid-row:3}
+  .cap{flex-wrap:wrap;gap:0 3px;line-height:1.25;font-size:12px}
+  .cap small{font-size:10px}
+  .cap output{width:100%;font-size:13px}
+  .shoot{grid-column:2;grid-row:3;min-height:44px;font-size:14px;padding:4px}
+  .shoot small{display:block;margin:0;font-size:11px}
+}
+@media(max-width:400px) and (orientation:portrait){
+  #cameraMode svg{display:none}
 }
 @media(max-width:365px) and (orientation:portrait){
- #cameraMode svg{display:none}
- #cameraMode button{padding-inline:5px}
- .top h1{font-size:14px}.top .tool,.tools .tool{min-width:28px;width:28px}
- .top #mode{font-size:11px}.top #management button{min-width:29px;width:29px}
+  .console{grid-template-columns:minmax(0,1fr) 76px;column-gap:7px;padding-inline:6px}
+  #place svg{display:none}
+  #place{font-size:10px;padding-inline:3px}
+  #perspective{font-size:10px}
+  #cameraMode button{font-size:10px;padding-inline:4px}
+  .fine button{min-width:40px;width:40px}
 }
+/* Short landscape screens: keep the full height of the table beside the controls. */
 @media(max-height:510px) and (orientation:landscape){
- .top{padding:3px 8px;min-height:40px}.top button,.top a.tool{min-height:30px;height:31px}
- .scoreboard{min-height:46px;padding:5px 6px;grid-template-columns:1fr 30% 1fr}
- .players{gap:4px}.player .game-avatar{width:26px;height:26px;--avatar-text:15px}
- main{display:grid;grid-template-columns:1fr 188px;gap:0 10px}
- .scoreboard,footer{grid-column:1/-1}.stage{height:max(200px,calc(100dvh - 124px))}
- .console{display:flex;flex-direction:column;align-items:stretch;gap:2px;margin:0;padding:0;border:0}
- .cap{font-size:12px}.view{gap:2px}#perspective{display:none}
- .view button small,.view button svg{display:none}#place{min-height:26px;padding:1px}
- .aim,.power{display:flex;gap:3px}.aim .cap{display:none}.fine{flex:1}
- .spin{justify-content:center}#spot{width:54px;height:54px}#resetSpin{margin:0}
- .power .cap{min-width:70px}.power small{display:none}.shoot{min-height:38px;font-size:16px}
+  .top{padding:2px 8px}
+  .scoreboard,.scoreboard.three{grid-column:1/-1;padding:5px 10px;gap:4px 8px}
+  .scoreboard:not(.three){grid-template-columns:minmax(0,1fr) 32% minmax(0,1fr)}
+  .scoreboard .turn{grid-column:2;grid-row:1;line-height:1.2}
+  .scoreboard .turn strong,.scoreboard .turn small{display:block;margin:0}
+  .scoreboard.three{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(145px,28%)}
+  .scoreboard.three .turn{grid-column:4;text-align:right}
+  .scoreboard .players{flex-wrap:nowrap;align-self:center}
+  .three .players,.three .player{flex-direction:row;text-align:left;align-items:center}
+  .scoreboard.three .players{justify-content:flex-start}
+  .player .game-avatar{width:27px;height:27px}
+  .players,.player{gap:5px}
+  .scoreboard .player strong,.turn strong{font-size:12px}
+  .points{font-size:16px}
+  .points small{display:block;margin-left:0}
+  .points{flex:none}
+  main{grid-template-columns:minmax(0,1fr) clamp(166px,22%,224px);grid-template-rows:auto auto minmax(0,1fr)}
+  .stage{grid-row:2/4;grid-column:1;min-height:205px}
+  #snookerBar{grid-row:2;grid-column:2;gap:3px;padding:2px 7px 3px;background:#142322;font-size:11px}
+  #snookerBar #scores{width:33px;min-height:32px;padding:4px}
+  #ballOn{min-width:96px}
+  #snookerBar #nominate{width:100%;min-width:0;min-height:33px}
+  #colourPick{flex:1 1 108px}
+  .console{grid-row:3;grid-column:2;display:flex;flex-direction:column;justify-content:space-evenly;align-items:stretch;padding:3px 8px;gap:3px;border:0}
+  .view{display:flex;align-items:center;justify-content:center;gap:5px}
+  .view button svg,#perspective{display:none}
+  #cameraMode{flex:1}
+  #cameraMode button{padding:2px 4px;min-height:34px;font-size:11px}
+  #place{min-height:34px;flex:1;padding:2px 4px}
+  .view:has(#cameraMode:not([hidden])) #place{flex:0 0 36px}
+  .view:has(#cameraMode:not([hidden])) #place svg{display:block}
+  .view:has(#cameraMode:not([hidden])) #place span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .spin{justify-content:space-evenly;position:static}
+  #spot{width:56px;height:56px}
+  #resetSpin{position:static;margin:0;width:auto;min-height:33px;border-radius:5px;padding:3px 7px}
+  .spin .cap{display:none}
+  #spinText{display:inline}
+  .aim,.power{display:grid;gap:0}
+  .cap{font-size:11px;line-height:1.1}
+  .cap small{font-size:10px}
+  .fine button{min-width:37px;width:37px;height:36px;min-height:36px}
+  #dial,#power{height:36px}
+  .shoot{min-height:36px;padding:3px;font-size:13px}
+  .shoot small{display:inline;margin-left:6px}
+}
+@media(max-height:400px) and (orientation:landscape){
+  .console{gap:2px;padding-block:2px}
+  #spot{width:50px;height:50px}
+  #snookerBar{line-height:1.15}
+}
+@media(max-height:510px) and (orientation:landscape) and (max-width:730px){
+  .three .players{position:relative}
+  .three .player{width:100%}
+  .three .player strong{padding-right:36px}
+  .three .points{position:absolute;right:0;top:0;font-size:13px}
+  .three .points small{display:none}
+  .three .active .points small{display:block;position:absolute;right:0;white-space:nowrap}
+  .three .active .player{padding-bottom:13px}
+  .three .active .points small{top:27px}
+}
+@media(max-height:435px) and (orientation:landscape){
+  main:has(#colourPick:not([hidden]),#again:not([hidden])) #snookerBar{grid-column:1}
+  main:has(#colourPick:not([hidden]),#again:not([hidden])) .stage{grid-row:3;min-height:165px}
+  main:has(#colourPick:not([hidden]),#again:not([hidden])) .console{grid-row:2/4}
+}
+@media(max-height:355px) and (orientation:landscape){
+  #snookerBar{grid-column:1}
+  .stage{grid-row:3;min-height:175px}
+  .console{grid-row:2/4}
+  #cameraMode button,#place,.shoot{min-height:31px}
+  #spot{width:46px;height:46px}
+  .console{gap:1px;padding-block:1px}
 }

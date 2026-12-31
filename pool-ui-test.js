@@ -39,6 +39,20 @@ async function main() {
         return {green,bright,checksum,overflow:document.documentElement.scrollWidth-innerWidth};
       });
     }
+    async function checkLayout(page,minTableHeight){
+      const layout=await page.evaluate(()=>{
+        const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+        const table=rect("#table");
+        const outside=["#minus","#plus","#power","#spot","#cancelShot","#nominate","#again"].filter(selector=>{
+          const b=rect(selector);
+          return b.width && (b.left<0 || b.right>innerWidth+1 || b.bottom>innerHeight+1 || b.top<0 ||
+            (b.left<table.right && b.top<table.bottom && b.right>table.left && b.bottom>table.top));
+        });
+        return {outside,height:table.height/innerHeight,overflow:document.documentElement.scrollWidth-innerWidth};
+      });
+      assert.deepEqual(layout.outside,[]);
+      assert(layout.height>=minTableHeight && layout.overflow<=1,JSON.stringify(layout));
+    }
     async function checkNomination(p,width){
       // The nearest colour is blue. Yellow is half a radian to the left,
       // straight into a middle pocket. Check the call even with guides off.
@@ -53,6 +67,15 @@ async function main() {
         sessionStorage.setItem(key,JSON.stringify(state));
       });
       await p.reload();await p.waitForSelector("#nominate:visible");
+      if(width<600){
+        const original=p.viewportSize();
+        for(const [width,height] of [[844,390],[667,375],[568,320]]){
+          await p.setViewportSize({width,height});
+          await checkLayout(p,.50);
+        }
+        await p.setViewportSize(original);
+      }
+      await checkLayout(p,width<600?.60:.70);
       assert.equal(await p.inputValue("#nominate"),"19");
       const b=await p.locator("#table").boundingBox();
       async function aimYellow(){
@@ -165,6 +188,7 @@ async function main() {
       const p=await table(width,height);
       const screenshot=name=>p.screenshot({path:path.join(out,"pool-"+width+"-"+name+".png"),fullPage:true});
       await p.click("#startLocal");
+      await checkLayout(p,width<600?.68:.75);
       await screenshot("top");
       const a=await pixels(p);console.log(width,"Top",a);assert(a.green>500 && a.bright>20 && a.overflow<=1);
       assert.equal(await p.locator("#shoot,#ready").count(),0);
@@ -295,6 +319,7 @@ async function main() {
       await p.click("#snooker");await p.click("#three");await snap("setup");
       await p.click("#startLocal");
       assert.equal(await p.locator(".points").count(),3);
+      await checkLayout(p,width<600?.60:.70);
       assert.match(await p.textContent("#ballOn"),/Red/);
       const top=await pixels(p);assert(top.green>500&&top.overflow<=1);await snap("top");
       await p.click("#mode");await p.click("#first");await p.click("#startLocal");

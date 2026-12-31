@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="pool.css"><link rel="stylesheet" href="game-ui.css"><link rel="stylesheet" href="game-rules.css">
 </head>
 <body>
+<div class="play-screen">
   <header class="top">
     <a class="tool" href="index.html" title="返回小馆 / Club" aria-label="返回小馆 / Club"><i data-lucide="arrow-left"></i></a>
     <h1 id="title">台球 <small>Billiards</small></h1>
@@ -68,6 +69,9 @@
       <button class="shoot" id="cancelShot" disabled><i data-lucide="circle-x"></i><span>取消<small>Cancel</small></span></button>
       <button class="shoot" id="rematch" hidden>再来一局 / Rematch</button>
     </section>
+  </main>
+</div>
+  <div class="match-info">
     <footer><span id="status"></span><button id="chatBtn" hidden><i data-lucide="message-circle"></i>聊天 / Chat</button>
       <button id="resign"><i data-lucide="flag"></i>认输 / Resign</button></footer>
     <section id="results" hidden>
@@ -81,7 +85,7 @@
         <ol id="rackList" reversed></ol>
       </details>
     </section>
-  </main>
+  </div>
   <dialog id="ledger">
     <div class="heading"><h2>逐杆记分表 <small>Score sheet</small></h2><button class="tool" data-close aria-label="关闭 / Close"><i data-lucide="x"></i></button></div>
     <div id="history"></div>

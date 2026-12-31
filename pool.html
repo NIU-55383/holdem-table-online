@@ -29,8 +29,11 @@
       <div class="players right" id="player2" hidden></div>
     </section>
     <section id="snookerBar" hidden>
-      <span id="ballOn"></span>
-      <select id="nominate" aria-label="指定球 / Nominate" hidden></select>
+      <span id="ballOn" role="status"></span>
+      <label id="colourPick" hidden>
+        <span aria-hidden="true"></span>
+        <select id="nominate" aria-label="指定球 / Nominate" hidden></select>
+      </label>
       <button id="again" hidden>让对方再打 / Play again</button>
       <button id="scores" title="逐杆记分表 / Score sheet" aria-label="逐杆记分表 / Score sheet"><i data-lucide="list-ordered"></i>记分表 / Scores</button>
     </section>
@@ -96,6 +99,13 @@
         </div>
         <label class="guide">辅助线 / Aim guide
           <select id="guide"><option value="off">关闭 / Off</option><option value="short">短线 / Short</option><option value="medium">中线 / Medium</option><option value="full" selected>全长 / Full</option></select>
+        </label>
+        <label class="guide" id="difficultyRow" hidden>人机难度 / AI level
+          <select id="difficulty">
+            <option value="easy">初级 / Easy</option>
+            <option value="normal">中级 / Medium</option>
+            <option value="hard" selected>高级 / Hard</option>
+          </select>
         </label>
         <div class="identity"><div id="avatar"></div><label>玩家一 / Player 1<input id="name" maxlength="18" autocomplete="nickname"></label></div>
         <div id="localForm">

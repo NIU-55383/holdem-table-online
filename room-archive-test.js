@@ -26,9 +26,9 @@ for (const kind of ["catan", "bridge", "gomoku", "gomoku3", "xiangqi", "truth", 
   assert.equal(restored.archiveRestoring, true);
   const again = encode(kind, restored); assert.deepEqual(again.progress, a.progress); assert.deepEqual(again.config, a.config);
   if(kind==="pool"){
-    assert.deepEqual(a.config,{guide:"short",perspective:"first"});
+    assert.deepEqual(a.config,{guide:"short",perspective:"first",difficulty:"easy"});
     const legacy=decode({...a,config:{}},[kind]).room;
-    assert.equal(legacy.guide,"full");assert.equal(legacy.perspective,"third");
+    assert.equal(legacy.guide,"full");assert.equal(legacy.perspective,"third");assert.equal(legacy.difficulty,"hard");
     assert.throws(()=>decode({...a,config:{guide:"invalid"}},[kind]));
   }
   assert.throws(() => decode({ ...a, version: 999 }, [kind]), /unsupported/);

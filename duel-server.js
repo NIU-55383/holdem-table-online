@@ -138,7 +138,7 @@ function attachDuel(server, kind = "duel") {
         room.botTimer = null;
         const p = room.seats[id];
         if (room.game !== game || game.revision !== revision || control.paused(room) || room.pending || !connected(p) || !(p.bot || p.auto)) return;
-        try { shoot(room,id,{...engine(room).bot(game),rack:room.rack}); }
+        try { shoot(room,id,{...engine(room).bot(game,room.difficulty),rack:room.rack}); }
         catch (error) { console.error("Pool AI:",error.message); }
       }, (room.perspective==="first"?1250:900) + Math.max(0,(room.rollingUntil || 0)-Date.now()));
       return;
@@ -188,7 +188,7 @@ function attachDuel(server, kind = "duel") {
         ensure(session?.ws === ws, "请先连接 / Connect first"); session.updated = Date.now();
         if (archives.handle(session, ws, data)) return;
         if (data.type === "create") {
-          ensure(pool ? data.kind==="pool" && data.difficulty==="normal" && data.side===0 : E.TYPES.includes(data.kind) && E.LEVELS.includes(data.difficulty), "设置无效 / Invalid settings");
+          ensure(pool ? data.kind==="pool" && E.levels.includes(data.difficulty) && data.side===0 : E.TYPES.includes(data.kind) && E.LEVELS.includes(data.difficulty), "设置无效 / Invalid settings");
           if (pool) ensure(data.perspective === undefined || ["first","third"].includes(data.perspective), "视角无效 / Invalid perspective");
           if (pool) ensure(data.guide === undefined || E.guides.includes(data.guide), "辅助线无效 / Invalid guide");
           if (pool) {

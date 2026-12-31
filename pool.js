@@ -405,30 +405,63 @@
       g.scores.map(n=>'<th>'+n+'</th>').join("")+'</tr></thead><tbody>'+lines.join("")+'</tbody></table>';
   }
   $("scores").onclick=()=>{ledger(replay?.before||game());$("ledger").showModal();$("history").scrollTop=0;};
+  let colourTimer;
+  function paintColour(change){
+    const select=$("nominate"),pick=$("colourPick");
+    const id=Number(select.value);
+    pick.style.setProperty("--colour",id?view.colors[id]:"transparent");
+    pick.querySelector("span").hidden=!id;
+    if(!change)return;
+    clearTimeout(colourTimer);
+    pick.classList.add("changed");
+    $("ballOn").textContent=(change==="auto"?"自动切换 / Auto":"已改选 / Changed")+
+      (id?" · "+ballNames[E.points(id)]:"");
+    colourTimer=setTimeout(()=>{
+      pick.classList.remove("changed");
+      if(E.snooker&&game()&&!busy())snookerBar(game());
+    },1800);
+  }
+  function trackColour(){
+    const g=game(),select=$("nominate");
+    if(!E.snooker||g.on!==0||g.free||select.hidden)return;
+    // Nomination follows the first direct contact, independently of the
+    // visible guide length. Never switch through a red or beyond a cushion.
+    const hit=E.trace(g.balls,...cue,Math.cos(angle),Math.sin(angle),Math.hypot(E.W,E.H));
+    if(hit.kind!=="ball"||!E.colours.includes(hit.index)||hit.index===Number(select.value))return;
+    select.value=String(hit.index);
+    paintColour("auto");
+  }
   function snookerBar(g){
     const active=E.snooker&&!!g;
     $("snookerBar").hidden=!active;
     if(!active){$("ledger").close();return;}
     if($("ledger").open)ledger(g);
-    const mine=canPlay(), select=$("nominate");
+    const mine=canPlay(), select=$("nominate"),pick=$("colourPick");
     $("again").hidden=!g.again||!mine;
-    $("ballOn").textContent=busy()?"":g.phase==="over"?"本局结束 / Frame over":
+    pick.hidden=select.hidden=!mine||(!g.free&&g.on!==0);
+    const turn=state.code+":"+g.revision+":"+state.rack;
+    if(select.hidden||select.dataset.turn!==turn){
+      clearTimeout(colourTimer);pick.classList.remove("changed");
+    }
+    if(!pick.classList.contains("changed"))$("ballOn").textContent=busy()?"":g.phase==="over"?"本局结束 / Frame over":
       (g.hand?"D 区 / In hand · ":"")+(g.free?"自由球 / Free ball · ":"")+
       "目标 "+ballNames[g.on]+" · 红球 "+E.left(g);
-    select.hidden=!mine||(!g.free&&g.on!==0);
-    if(!select.hidden&&select.dataset.turn!==state.code+":"+g.revision+":"+state.rack){
-      select.dataset.turn=state.code+":"+g.revision+":"+state.rack;
+    if(!select.hidden&&select.dataset.turn!==turn){
+      select.dataset.turn=turn;
       select.replaceChildren();
       if(g.free)select.add(new Option("正常击球 / Normal",""));
       for(const id of E.colours.slice().reverse())if(g.balls[id]&&E.points(id)!==g.on)
         select.add(new Option(ballNames[E.points(id)]+" · "+(g.free?g.on:E.points(id)),id));
       if(!g.on)select.value=String(closest(g));
+      paintColour();
+      trackColour();
     }
   }
   $("nominate").onchange=()=>{
+    paintColour("manual");
     if(!$("nominate").value)return;
     const p=game().balls[+$("nominate").value];
-    if(p&&p!==cue)rotate(Math.atan2(p[1]-cue[1],p[0]-cue[0]));
+    if(p&&p!==cue)rotate(Math.atan2(p[1]-cue[1],p[0]-cue[0]),false);
   };
   $("again").onclick=()=>{
     if(!canPlay()||pull)return;
@@ -507,7 +540,9 @@
       $("copy").querySelector("span").textContent=state.code;
       $("roster").innerHTML=state.seats.map((p,i)=>'<div class="players">'+player(i,true)+(host && !g && p?.bot?'<button class="tool" id="removeBot'+i+'" data-remove="'+i+'" title="移除机器人 / Remove bot"><i data-lucide="x"></i></button>':"")+'</div>').join("");
       $("addBot").hidden=!host||!!g||!state.seats.includes(null);
-      $("roomView").textContent=(E.snooker?"斯诺克 / Snooker":"中八 / Heyball")+" · "+(state.perspective==="first"?"第一人称 / First person":"第三人称 / Top view")+" · 辅助线 "+guideLabels[state.guide];
+      const level=$("difficulty").querySelector('option[value="'+state.difficulty+'"]');
+      $("roomView").textContent=(E.snooker?"斯诺克 / Snooker":"中八 / Heyball")+" · "+(state.perspective==="first"?"第一人称 / First person":"第三人称 / Top view")+" · 辅助线 "+guideLabels[state.guide]+
+        (level?" · AI "+level.textContent:"");
       $("start").hidden=!host||!!g;$("start").disabled=!state.seats.every(p=>p?.connected);
       $("messages").innerHTML=state.chat.map(m=>'<p><strong>'+esc(state.seats[m.playerId]?.name)+'</strong> '+esc(m.text)+'</p>').join("");
       $("messages").scrollTop=$("messages").scrollHeight;
@@ -515,9 +550,11 @@
     social.sync();management.sync();lucide.createIcons();controls();
   }
 
-  function rotate(a) {
+  function rotate(a,autoNominate=true) {
     if(!canPlay()||placing||orbit)return;
-    angle=Math.atan2(Math.sin(a),Math.cos(a));controls();
+    angle=Math.atan2(Math.sin(a),Math.cos(a));
+    if(autoNominate)trackColour();
+    controls();
   }
   function drag(el,handle) {
     let last=null;
@@ -751,6 +788,7 @@
   $("two").onclick=()=>options("snooker",2);$("three").onclick=()=>options("snooker",3);
   function tab(id) {
     for(const key of ["local","online","practice"])$(key).setAttribute("aria-pressed",String(key===id));
+    $("difficultyRow").hidden=id==="local";
     $("localForm").hidden=id!=="local";$("onlineForm").hidden=id!=="online";$("startAI").hidden=id!=="practice";$("error").textContent="";
   }
   for(const id of ["local","online","practice"])$(id).onclick=()=>tab(id);
@@ -764,7 +802,7 @@
     localStorage.setItem("boardclub-name",name);
     send({...action,name,avatar:UI.getAvatar()});
   }
-  function create(ai){enter({type:"create",kind:"pool",difficulty:"normal",side:0,perspective:selected,guide:$("guide").value,variant,players,ai});}
+  function create(ai){enter({type:"create",kind:"pool",difficulty:$("difficulty").value,side:0,perspective:selected,guide:$("guide").value,variant,players,ai});}
   $("create").onclick=()=>create(false);$("startAI").onclick=()=>create(true);
   $("join").onsubmit=e=>{e.preventDefault();enter({type:"join",code:$("code").value.trim().toUpperCase()});};
   $("copy").onclick=async()=>{try{await navigator.clipboard.writeText(state.code);notify("已复制 / Copied");}catch{notify(state.code);}};

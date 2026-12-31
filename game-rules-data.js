@@ -17,6 +17,7 @@
         {id:"goal", title:["目标与模式","Goal & modes"], paragraphs:[
           ["中式八球限两人：先打完自己的一组球，再单独合法打进黑八获胜，不用报球或指定球袋。斯诺克可选两人或三人，按进球与对手犯规得分，局末分高者胜。","Heyball is for two: clear your group, then legally pot the 8-ball on a separate shot. No calls are required. In two- or three-player snooker, score from pots and opponents’ fouls. Highest score wins."],
           ["可以同机轮流、与机器人对战，或建房邀请好友并用机器人补位。开局前选第一人称或第三人称、辅助线长度（关、短、中、全长），全桌共用，局中锁定。","Share a device, play against bots or invite friends to a room and fill open seats with bots. Pick first person or top view and a guide length (off, short, medium or full) before play. These settings are fixed for everyone during the frame."],
+          ["人机对战或创建房间时可选初级、中级或高级，全桌机器人共用这档难度。机器人会变化开球位置、角度和力度。","Choose Easy, Medium or Hard when starting an AI match or hosting a room. All bots share that level and vary their break position, angle and power."],
           ["桌下显示本房间的逐局胜负，包括人机对战。再来一局会累计，退出后不保留个人历史。导出存档会带上战绩，导入后由对应座位继承。","Results below the table include bot games and carry over to rematches. There is no personal history after leaving. Saves include the results, which follow the seats on import."]
         ]},
         {id:"aim", title:["瞄准、力度与加塞","Aim, power & spin"], paragraphs:[
@@ -36,6 +37,7 @@
         ]},
         {id:"scoring", title:["斯诺克 · 进球与计分","Snooker: scoring"], paragraphs:[
           ["白球从 D 区开球。先打红球，每颗 1 分，一杆进两颗就得 2 分。接着指定一颗彩球：黄 2、绿 3、棕 4、蓝 5、粉 6、黑 7。打进后彩球放回球台，继续打红球。合法得分可连打，没进就换人。","Start from the D. Pot one or more reds for 1 point each, then nominate one colour: yellow 2, green 3, brown 4, blue 5, pink 6 or black 7. Re-spot the colour and return to reds. Keep shooting while scoring; a dry shot passes the turn."],
+          ["进红球后，瞄准线最先碰到的彩球会自动成为指定球，选球栏会高亮。可在出杆前手动改选。解球时若要先碰库，先确认选球栏；自动改选不适用于按顺序清彩或指定自由球。","After a red, aiming directly at a colour nominates it and highlights the selector. You can change it manually. Check the selection before a cushion-first shot. Automatic changes do not apply during the colour clearance or for free balls."],
           ["打进最后一颗红球，还能任选一次彩球并复位。接着按黄、绿、棕、蓝、粉、黑清台，合法打进的目标彩球不再放回。复位时本点被占，改放最高分的空点。","After potting the last red, play one more colour and re-spot it. Then clear yellow, green, brown, blue, pink and black in order, leaving each down. If a spot is occupied when re-spotting, use the highest vacant spot."],
           ["总分是整局累计。单杆是一次上手连续进球的得分，比如红、黑、红共 9 分，换人时单杆清零。逐杆记分表列出最近 100 次出杆、进球和每位玩家的分数变化。","Total is the frame score. A break counts consecutive scoring shots in one visit: red, black, red makes 9. A new visit starts at zero. The score sheet shows the last 100 shots, pots and each player’s points per shot."]
         ]},

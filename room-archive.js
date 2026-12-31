@@ -9,7 +9,7 @@ const copy = (value) => JSON.parse(JSON.stringify(value));
 const pick = (value, keys) => Object.fromEntries(keys.filter(k => value[k] !== undefined).map(k => [k, copy(value[k])]));
 const integer = (v, low, high) => Number.isSafeInteger(v) && v >= low && v <= high;
 const CONFIG = {
-  pool: ["variant","perspective","guide"],
+  pool: ["variant","perspective","guide","difficulty"],
   catan: ["mapId", "layout", "thieves", "maxPlayers", "skins"], bridge: ["boards", "scores", "biddingHints"],
   gomoku: ["difficulty"], gomoku3: ["difficulty"], xiangqi: ["difficulty"], truth: ["level", "mode", "rounds", "maxPlayers", "selection", "skipLimit"],
   million: ["capacity", "settings", "edition"], coup: ["capacity"], poker: ["maxPlayers", "startingStack", "blindInterval", "practiceMode"]
@@ -255,6 +255,7 @@ function validateProgress(kind, g, count, config) {
   if (kind === "pool") {
     fail(config.perspective === undefined || ["first","third"].includes(config.perspective));
     fail(config.guide === undefined || require("./pool-engine").guides.includes(config.guide));
+    fail(config.difficulty === undefined || require("./pool-engine").levels.includes(config.difficulty));
     fail(config.variant===undefined || ["heyball","snooker"].includes(config.variant));
     fail(config.variant==="snooker" ? g.scores?.length===count : count===2);
     return require("./pool-engine").forGame(config.variant).validate(g);
@@ -431,7 +432,7 @@ function decode(input, allowed) {
   const seats = a.positions.map((position, i) => ({ token: crypto.randomUUID(), name: `座位 ${i + 1} / Seat ${i + 1}`, position, avatar: null, bot: false, auto: false, vacant: true, ready: false, ws: null }));
   const room = { ...config, host: "", seats, game: progress, chat: [], pending: null, seatSwap: null, job: null, timer: null, timerKey: null, updated: Date.now(), archiveRestoring: true };
   if (["gomoku", "gomoku3", "xiangqi"].includes(kind)) room.kind = kind;
-  if (kind === "pool") Object.assign(room,{kind, perspective:config.perspective || "third", guide:config.guide || "full", difficulty:"normal", rack:crypto.randomUUID()});
+  if (kind === "pool") Object.assign(room,{kind, perspective:config.perspective || "third", guide:config.guide || "full", difficulty:config.difficulty||"hard", rack:crypto.randomUUID()});
   if (kind === "pool" && a.results!==undefined) room.savedResults=poolResults(a.results,count,progress);
   if (kind === "million") { room.generation = crypto.randomUUID(); room.negotiationUntil = Date.now() + 5000; }
   if (kind === "poker") {

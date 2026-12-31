@@ -121,6 +121,37 @@ function stroke(g,first,pots=[],nominate){
   S.settle(g,{first,potted:pots,balls:g.balls.map((p,i)=>pots.includes(i)?null:p)},{nominate});
   S.validate(g);
 }
+test("both games vary legal breaks and first contact at every level",()=>{
+  let seed=22;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2**32);
+  for(const table of [E,S])for(const level of table.levels){
+    const g=table.createGame(),shots=Array.from({length:8},()=>table.bot(g,level,random));
+    for(const key of ["cue","angle","power"])assert.equal(new Set(shots.map(a=>String(a[key]))).size,8);
+    for(const a of shots){
+      assert(table.legalSpot(g.balls,a.cue,g.hand));
+      const hit=table.trace(g.balls,...a.cue,Math.cos(a.angle),Math.sin(a.angle),table.W);
+      assert.equal(hit.kind,"ball");
+      assert(table.targets(g).includes(hit.index));
+    }
+    const playing=structuredClone(g);
+    table.move(playing,0,shots[0]);table.validate(playing);
+    assert.deepEqual(g,table.createGame());
+  }
+});
+test("lower levels have progressively more aim error, hard Heyball places a free ball for a pot",()=>{
+  for(const table of [E,S]){
+    const g=table.createGame();g.revision=1;g.hand="";
+    g.balls.fill(null,1,16);g.balls[0]=[table.W/2,.55];g.balls[1]=[table.W/2,.22];
+    if(!table.snooker)g.balls[8]=[2,.7];
+    const errors=table.levels.map(level=>Math.abs(table.bot(g,level,()=>.8).angle+Math.PI/2));
+    assert(errors[0]>errors[1]&&errors[1]>errors[2]);
+  }
+  const g=E.createGame();g.revision=1;g.hand="free";
+  g.balls=balls([.2,.3],[E.W/2,.25]);g.balls[8]=[2,.7];
+  const a=E.bot(g,"hard",()=>.5);
+  assert.notDeepEqual(a.cue,g.balls[0]);
+  E.move(g,0,a);assert.equal(g.balls[1],null);assert.equal(g.current,0);
+});
 test("AI scores a red, nominates a colour and can use a free ball",()=>{
   const g=S.createGame();g.revision=1;g.hand="";
   g.balls.fill(null,1,16);
@@ -194,7 +225,7 @@ test("rack geometry, fixed-step collisions, sound cues and terminal ball positio
   assert(E.legalSpot(b,b[0],"break"));
   assert(!E.legalSpot(b,[E.head,.3],"break"));
   assert(!E.legalSpot(b,b[1],"free"));
-  const data={...E.bot(g),power:1}, r=E.simulate(b,data);
+  const data={...shot,revision:0,cue:b[0],power:1}, r=E.simulate(b,data);
   assert.equal(r.first,1);assert(r.rails>=4);
   assert(r.sounds.some(s=>s[1]==="clack"));
   assert(r.frames.length>30);

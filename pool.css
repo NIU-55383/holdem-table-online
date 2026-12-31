@@ -113,7 +113,7 @@ dialog::backdrop{background:#061a19ad}
 #error:empty{display:none}
 #messages{max-height:50dvh;overflow:auto;overflow-wrap:anywhere}
 .settings .guide{display:flex;align-items:center;justify-content:space-between}
-#guide{font:inherit;color:inherit;background:white;border:1px solid var(--line);border-radius:5px;padding:8px}
+#guide,#difficulty{font:inherit;color:inherit;background:white;border:1px solid var(--line);border-radius:5px;padding:8px}
 .track .group{width:100%;line-height:1.15}
 .turn.foul strong,.turn.foul small,#place.free{color:#ffac8f}
 #place.free{border-color:currentColor}
@@ -132,7 +132,11 @@ dialog::backdrop{background:#061a19ad}
 #snookerBar{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-bottom:8px;font-size:13px}
 #ballOn{margin-right:auto;color:var(--gold)}
 #snookerBar button,#nominate{min-height:36px;padding:5px 9px}
-#nominate{color:var(--ink);border:1px solid var(--line);background:#152823;border-radius:5px}
+#colourPick{position:relative;max-width:100%}
+#colourPick span{position:absolute;left:9px;top:50%;transform:translateY(-50%);width:17px;height:17px;border-radius:50%;background:var(--colour);border:1px solid #ffffff91;box-shadow:inset 2px 3px 4px #ffffff35,inset -2px -3px 4px #0003;pointer-events:none}
+#nominate{font:inherit;font-weight:600;min-width:148px;max-width:100%;padding-left:32px;color:var(--ink);border:1px solid var(--line);background:#152823;border-radius:5px}
+#colourPick.changed #nominate{border-color:var(--gold);box-shadow:0 0 0 2px #ffda8755;background:#3d351e;color:var(--gold)}
+#colourPick option{background:#152823;color:var(--ink)}
 main:has(#snookerBar:not([hidden])) .stage{height:clamp(250px,calc(100dvh - 414px),750px)}
 #ledger{width:min(700px,96vw)}
 #history{max-height:68dvh;overflow:auto}

@@ -24,6 +24,19 @@ async function live(fn) {
   try { await fn(client, duel); } finally { sockets.forEach(ws => ws.terminate()); server.close(); server.emit("close"); }
 }
 const create={type:"create",kind:"pool",difficulty:"normal",side:0,name:"Alice",perspective:"first",guide:"medium"};
+test("pool levels are room settings, including restored games",()=>live(async client=>{
+  const a=await client();
+  await a.request({...create,difficulty:"unknown"},"error");
+  for(const difficulty of E.levels){
+    const s=await a.request({...create,difficulty,ai:true});
+    assert.equal(s.difficulty,difficulty);
+    const {archive}=await a.request({type:"archiveExport"},"archiveExported");
+    const restore=()=>require("./room-archive").decode(archive,["pool"]).room;
+    assert.equal(restore().difficulty,difficulty);
+    archive.config.difficulty="unknown";assert.throws(restore);
+    delete archive.config.difficulty;assert.equal(restore().difficulty,"hard");
+  }
+}));
 test("AI results keep their opponent and rack identity across rematch and reconnect",()=>live(async client=>{
   const a=await client(),s=await a.request({...create,ai:true});
   const end=await a.request({type:"resign"});
@@ -189,5 +202,9 @@ test("download, choose new seats, resume, and use genuine bot auto-play",()=>liv
   assert(!live.control.paused);assert(live.seats[0].bot);
   const replay=await h.next(m=>m.type==="shot");
   assert(replay.frames.length>10);
-  assert.deepEqual(replay.stroke,{angle:0,power:.94,side:0,top:0,windup:1300});
+  assert.equal(replay.stroke.windup,1300);
+  assert(replay.stroke.power>=.87&&replay.stroke.power<=1);
+  const [x,y]=replay.frames[0][0].slice(0,2).map(n=>n/10000);
+  assert(E.legalSpot(live.game.balls,[x,y],"break"));
+  assert.notEqual(y,E.H/2);
 }));

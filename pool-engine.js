@@ -274,51 +274,93 @@
     return {frames:r.frames,sounds:r.sounds,duration:r.duration,revision:g.revision,
       stroke:{angle,side,top,power,windup:210,manual:true}};
   }
-  function bot(g) {
-    const cue=g.balls[0], options=[], base={revision:g.revision,side:0,top:0,...(g.hand?{cue}:{})};
-    if(!snooker&&g.hand==="break")return {...base,power:.94,angle:0};
-    if(snooker&&!g.revision){
-      const cue=[head-.055,H/2+.213],p=g.balls[15];
-      return {...base,cue,angle:Math.atan2(p[1]+1.55*R-cue[1],p[0]-cue[0]),power:.54,top:.14};
+  const levels=["easy","normal","hard"];
+  const skills={
+    easy:  {lines:1,spread:.017,slip:.28,miss:.055,pace:.15},
+    normal:{lines:2,spread:.005,slip:.17,miss:.027,pace:.065},
+    hard:  {lines:snooker?4:6,spread:snooker?.001:.0006,slip:snooker?.09:.055,miss:snooker?.021:.014,pace:0}
+  };
+  function opening(g,base,skill,random){
+    const sign=random()<.5?-1:1;
+    if(snooker){
+      // Stay inside the D, clear the baulk colours and graze an outside red.
+      const cue=[head-.05-random()*.065,H/2+sign*(.17+random()*.055)];
+      const p=g.balls[sign>0?15:11];
+      const cut=1.55+(random()-.5)*(.23+skill.pace*3);
+      const angle=Math.atan2(p[1]+sign*cut*R-cue[1],p[0]-cue[0]);
+      return {...base,cue,angle,power:.49+random()*.09,top:.08+random()*.12};
     }
-    const blocked=(s,t,skip)=>g.balls.some((b,j)=>{
+    const cue=[head-.015-random()*.12,H/2+sign*(.025+random()*.37)];
+    const p=g.balls[1],offset=(random()-.5)*R*(.9+skill.pace*6);
+    const angle=Math.atan2(p[1]+offset-cue[1],p[0]-cue[0]);
+    return {...base,cue,angle,power:.87+random()*.13,top:(random()-.5)*.26};
+  }
+  function blocked(balls,s,t,skip){
+    return balls.some((b,j)=>{
       if(!b||!j||j===skip)return false;
       const dx=t[0]-s[0],dy=t[1]-s[1],u=Math.min(1,Math.max(0,((b[0]-s[0])*dx+(b[1]-s[1])*dy)/(dx*dx+dy*dy||1)));
       return dist(b,[s[0]+u*dx,s[1]+u*dy])<2*R+.0004;
     });
-    const legal=targets(g), choices=legal.slice();
-    if(snooker&&g.free)choices.push(...rules.colours.filter(i=>g.balls[i]&&!legal.includes(i)));
-    const nomination=i=>snooker&&(!g.on||!legal.includes(i))?{nominate:i}:{};
+  }
+  function potLines(g,choices,place=false){
+    const options=[];
     for(const i of choices){
       const p=g.balls[i];
       for(const [k,q] of pockets.entries()){
         const d=dist(p,q),x=(q[0]-p[0])/d,y=(q[1]-p[1])/d;
-        const hit=[p[0]-2*R*x,p[1]-2*R*y],from=dist(cue,hit);
-        const a=Math.atan2(hit[1]-cue[1],hit[0]-cue[0]), align=Math.cos(a)*x+Math.sin(a)*y;
-        if(align<.34||blocked(cue,hit,i)||blocked(p,q,i)||hit[0]<R||hit[1]<R||hit[0]>W-R||hit[1]>H-R)continue;
+        const hit=[p[0]-2*R*x,p[1]-2*R*y];
+        if(hit[0]<R||hit[1]<R||hit[0]>W-R||hit[1]>H-R||blocked(g.balls,p,q,i))continue;
+        const origins=[g.balls[0]];
+        if(place){
+          for(const gap of [.29,.15,.5]){
+            const spot=[hit[0]-gap*x,hit[1]-gap*y];
+            if(legalSpot(g.balls,spot,g.hand)&&!blocked(g.balls,spot,hit,i)){origins.push(spot);break;}
+          }
+        }
         const entry=wells[k].dx?Math.abs(Math.abs(x)-Math.abs(y)):Math.abs(x);
-        const cost=d+.8*from+2.3*(1-align)+entry-(snooker&&g.on===0?(i-14)*.095:0);
-        options.push({cost,i,a,from,d,align});
+        for(const cue of origins){
+          const from=dist(cue,hit),a=Math.atan2(hit[1]-cue[1],hit[0]-cue[0]),align=Math.cos(a)*x+Math.sin(a)*y;
+          if(align<.34||blocked(g.balls,cue,hit,i))continue;
+          const cost=d+.8*from+2.3*(1-align)+entry-(snooker&&g.on===0?(i-14)*.095:0);
+          options.push({cost,i,a,from,d,align,cue});
+        }
       }
     }
-    // Try several open lines using exactly the physics used for play. Prefer a next shot.
+    return options.sort((a,b)=>a.cost-b.cost);
+  }
+  function bot(g,difficulty="hard",random=Math.random) {
+    const skill=skills[difficulty],advanced=!snooker&&difficulty==="hard";
+    const cue=g.balls[0],base={revision:g.revision,side:0,top:0,...(g.hand?{cue}:{})};
+    if(g.hand==="break"||snooker&&!g.revision)return opening(g,base,skill,random);
+    const legal=targets(g),choices=legal.slice();
+    if(snooker&&g.free)choices.push(...rules.colours.filter(i=>g.balls[i]&&!legal.includes(i)));
+    const nomination=i=>snooker&&(!g.on||!legal.includes(i))?{nominate:i}:{};
+    const options=potLines(g,choices,advanced&&g.hand==="free");
+    // Bound the server's physics work. Hard Heyball also tests a softer
+    // stun shot and checks whether the next pot has a clear line.
     let best=null,score=Infinity;
-    for(const o of options.sort((a,b)=>a.cost-b.cost).slice(0,4)){
-      const power=Math.min(.72,.22+.056*o.from+.05*o.d+.21*(1-o.align));
-      const candidate={...base,angle:o.a,power,...nomination(o.i)};
-      const r=simulate(g.balls,candidate,false);
+    const lines=options.slice(0,skill.lines);
+    const attempts=advanced?lines.concat(lines.slice(0,2)):lines;
+    for(const [index,o] of attempts.entries()){
+      const softer=index>=lines.length;
+      const power=Math.min(.72,.22+.056*o.from+.05*o.d+.21*(1-o.align))*(softer?.84:1);
+      const candidate={...base,angle:o.a,power,top:softer?-.24:0,...nomination(o.i)};
+      const balls=g.balls.slice();
+      if(g.hand)balls[0]=candidate.cue=o.cue;
+      const r=simulate(balls,candidate,false);
       if(r.first!==o.i||!r.potted.includes(o.i)||r.potted.includes(0))continue;
       const next=structuredClone(g);settle(next,r,candidate);
-      if(next.phase==="over"&&next.winner===g.current)return candidate;
+      if(next.phase==="over"&&next.winner===g.current){best=candidate;break;}
       if(next.current!==g.current||next.phase==="over")continue;
-      const leave=Math.min(...targets(next).map(n=>dist(next.balls[0],next.balls[n])));
+      const leave=advanced?.65*(potLines(next,targets(next))[0]?.cost??6):
+        Math.min(...targets(next).map(n=>dist(next.balls[0],next.balls[n])));
       if(score>o.cost+leave){best=candidate;score=o.cost+leave;}
     }
     if(!best){
-      const cost=n=>dist(cue,g.balls[n])+(blocked(cue,g.balls[n],n)?5:0);
+      const cost=n=>dist(cue,g.balls[n])+(blocked(g.balls,cue,g.balls[n],n)?5:0);
       const i=choices.sort((a,b)=>cost(a)-cost(b))[0],p=g.balls[i];
       // Reflect the target in each cushion, then check actual rail throw and contact.
-      if(blocked(cue,p,i)){
+      if(blocked(g.balls,cue,p,i)&&difficulty!=="easy"){
         const routes=[[2*R-p[0],p[1]],[2*(W-R)-p[0],p[1]],[p[0],2*R-p[1]],[p[0],2*(H-R)-p[1]]];
         routes.sort((a,b)=>dist(cue,a)-dist(cue,b));
         for(const q of routes){
@@ -332,9 +374,10 @@
         }
       }
       const cut=options[0];
-      best??={...base,angle:cut?.a??Math.atan2(p[1]-cue[1],p[0]-cue[0]),power:snooker?.46:.43,...nomination(cut?.i??i)};
+      best??={...base,...(g.hand&&cut?{cue:cut.cue}:{}),angle:cut?.a??Math.atan2(p[1]-cue[1],p[0]-cue[0]),power:snooker?.46:.43,...nomination(cut?.i??i)};
     }
-    best.angle+=(Math.random()-.5)*(Math.random()<.09?.021:.001);
+    best.angle+=(random()-.5)*(random()<skill.slip?skill.miss:skill.spread);
+    if(skill.pace)best.power*=1+(2*random()-1)*skill.pace;
     return best;
   }
   function resign(g,id) {
@@ -367,5 +410,5 @@
     return g;
   }
   const pullDistance=power=>.009+power*.19;
-  return {...rules,snooker,W,H,R,head,guides,trace,predict,pockets,wells,jaw,cushions,createGame,group,targets,legalSpot,simulate,settle,move,bot,resign,result,validate,pullDistance,saveResults};
+  return {...rules,snooker,W,H,R,head,guides,levels,trace,predict,pockets,wells,jaw,cushions,createGame,group,targets,legalSpot,simulate,settle,move,bot,resign,result,validate,pullDistance,saveResults};
 });

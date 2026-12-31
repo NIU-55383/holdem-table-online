@@ -39,6 +39,46 @@ async function main() {
         return {green,bright,checksum,overflow:document.documentElement.scrollWidth-innerWidth};
       });
     }
+    async function checkNomination(p,width){
+      // The nearest colour is blue. Yellow is half a radian to the left,
+      // straight into a middle pocket. Check the call even with guides off.
+      await p.evaluate(()=>{
+        const key="boardclub-pool-local", state=JSON.parse(sessionStorage.getItem(key));
+        const S=Pool.forGame("snooker"),g=state.game=S.createGame(3);
+        state.guide="off";state.perspective="first";state.you=0;
+        g.balls[0]=[S.W/2,.65];g.balls[16]=[S.W/2,.25];
+        g.balls[19]=[S.W/2+.3*Math.sin(.5),.65-.3*Math.cos(.5)];
+        const balls=g.balls.slice();balls[1]=null;
+        S.settle(g,{first:1,potted:[1],balls});S.validate(g);
+        sessionStorage.setItem(key,JSON.stringify(state));
+      });
+      await p.reload();await p.waitForSelector("#nominate:visible");
+      assert.equal(await p.inputValue("#nominate"),"19");
+      const b=await p.locator("#table").boundingBox();
+      async function aimYellow(){
+        const x=b.x+b.width*.75,y=b.y+b.height*.4;
+        await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x-125,y);await p.mouse.up();
+        assert.equal(await p.inputValue("#nominate"),"16");
+      }
+      await aimYellow();
+      assert.match(await p.textContent("#ballOn"),/自动切换.*Yellow/);
+      assert(await p.isVisible("#colourPick.changed"));
+      await p.screenshot({path:path.join(out,"pool-"+width+"-auto-colour.png"),fullPage:true});
+      assert((await pixels(p)).overflow<=1);
+      await p.selectOption("#nominate","19");
+      assert.match(await p.textContent("#ballOn"),/已改选.*Blue/);
+      await aimYellow();
+      await p.evaluate(()=>{
+        const power=document.querySelector("#power");
+        power.value=27;power.dispatchEvent(new Event("input"));
+      });
+      await p.focus("#power");await p.keyboard.press("Enter");
+      await p.waitForSelector("#power:enabled");
+      const g=await p.evaluate(()=>JSON.parse(sessionStorage.getItem("boardclub-pool-local")).game);
+      assert.equal(g.history.at(-1).ball,16);assert.equal(g.history.at(-1).foul,"");
+      assert.deepEqual(g.scores,[3,0,0]);assert.equal(g.on,1);
+      assert(await p.isHidden("#colourPick"));
+    }
     async function checkCamera(page,width,variant){
       const bounds=await page.evaluate(variant=>{
         const table=Pool.forGame(variant), canvas=document.createElement("canvas");
@@ -278,7 +318,11 @@ async function main() {
       await snap("scores");await p.keyboard.press("Escape");
       await p.click("#again");await p.reload();await p.waitForSelector("#snookerBar:visible");
       assert.equal(await p.locator(".points").count(),3);
-      await p.click("#mode");await p.click("#practice");await p.click("#startAI");
+      await checkNomination(p,width);
+      await p.click("#mode");assert(await p.isHidden("#difficulty"));
+      await p.click("#practice");assert.equal(await p.inputValue("#difficulty"),"hard");
+      await p.selectOption("#difficulty","normal");await snap("difficulty");
+      await p.click("#startAI");
       await p.waitForSelector("#setup:not([open])",{state:"attached"});
       await p.waitForFunction(()=>document.querySelector("#player2").textContent.includes("AI"));
       assert.equal(await p.locator(".points").count(),3);
@@ -308,11 +352,12 @@ async function main() {
       assert(await p.isDisabled("#power"));
       await p.click("#mode");
       assert(!await p.isVisible("#first"));assert(!await p.isVisible("#guide"));
+      assert.match(await p.textContent("#roomView"),/Medium/);
       await p.close();
     }
     const a=await table(1280,800), b=await table(390,844);
     for(const p of [a,b])await p.click("#online");
-    await a.selectOption("#guide","off");
+    await a.selectOption("#guide","off");await a.selectOption("#difficulty","easy");
     await a.fill("#name","Alice");await a.click("#create");await a.waitForSelector("#copy");
     const code=(await a.textContent("#copy")).trim();assert.match(code,/^H[A-F0-9]{5}$/);
     await a.click("#addBot");await a.click("#roster [data-social-target]");
@@ -320,7 +365,8 @@ async function main() {
     await a.waitForSelector(".avatar-reaction");
     await a.click("[data-remove]");await a.click('[data-room-action="confirmKick"]');await a.click('[data-room-action="executeKick"]');
     await a.waitForSelector("#addBot");
-    await b.fill("#name","Ben");await b.fill("#code",code);await b.click("#join button");await b.waitForSelector("#roomView:text('Off')");await a.click("#start");
+    await b.fill("#name","Ben");await b.fill("#code",code);await b.click("#join button");await b.waitForSelector("#roomView:text('Off')");
+    assert.match(await b.textContent("#roomView"),/Easy/);await a.click("#start");
     await a.waitForSelector("#setup",{state:"hidden"});await b.waitForSelector("#setup",{state:"hidden"});
     assert(await b.isDisabled("#power"));
     await pull(a);await b.waitForSelector("#turn:text('In play')");
